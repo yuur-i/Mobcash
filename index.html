@@ -201,8 +201,8 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
        les paiements non attribués soldent les lignes les plus anciennes, tous caissiers confondus. */
     const MAIN = 'Compte principal', GEN = 'Non réparti', deb = [], own = {}; let gen = 0;
     lines.forEach(l => { if (l.x) return;
-      if (l.e > 0) deb.push({ m: l.e, b: l.kind === 'dep' ? (l.c || MAIN) : GEN });
-      else if (l.e < 0) { if (l.k === 'p' && l.c) own[l.c] = (own[l.c] || 0) - l.e; else gen -= l.e; } });
+      if (l.e > 0) deb.push({ m: l.e, b: l.kind === 'dep' ? (l.c || MAIN) : (l.c || GEN) });
+      else if (l.e < 0) { if ((l.k === 'p' || l.k === 'r') && l.c) own[l.c] = (own[l.c] || 0) - l.e; else gen -= l.e; } });
     for (const k in own) { let r = own[k]; deb.forEach(d => { if (r <= 0 || d.b !== k) return; const u = Math.min(r, d.m); d.m -= u; r -= u; }); gen += r; }
     deb.forEach(d => { if (gen <= 0) return; const u = Math.min(gen, d.m); d.m -= u; gen -= u; });
     const byCash = {}; deb.forEach(d => { if (d.m > 0) byCash[d.b] = (byCash[d.b] || 0) + d.m; });
@@ -1336,7 +1336,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
         if (!dd.cash.includes(nm)) dd.cash.push(nm);
         for (const k in sd.ep) if (nk(sd.ep[k]) === nk(mv.c)) { dd.ep[k] = nm; delete sd.ep[k]; }
         S.D.forEach(x => { if (x.a === mv.src.id && nk(x.c) === nk(mv.c)) (dep[x.day] = dep[x.day] || {})[x.id] = { a: id, c: nm }; });
-        S.P.forEach(x => { if (x.a === mv.src.id && x.k === 'p' && x.c && nk(x.c) === nk(mv.c)) (pay[x.day] = pay[x.day] || {})[x.id] = { a: id, c: nm }; });
+        S.P.forEach(x => { if (x.a === mv.src.id && (x.k === 'p' || x.k === 'r') && x.c && nk(x.c) === nk(mv.c)) (pay[x.day] = pay[x.day] || {})[x.id] = { a: id, c: nm }; });
         return; }
       const d = docs[id], src = S.agents[mv.src.id]; d.ep = Object.assign({}, d.ep); d.cash = (d.cash || []).slice();
       let c = mv.c; if (c) { c = d.cash.find(x => nk(x) === nk(c)) || c; if (!d.cash.includes(c)) d.cash.push(c); }
@@ -1380,6 +1380,12 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
       h('div', { class: 'form' }, F('Nom du caissier', inp('cN', name)),
         h('button', { class: 'btn p', onclick: () => { const nn = val('cN'); if (!nn) return toast('Indiquez un nom.'); if (nn === name) return back();
           if ((a.cash || []).some(x => x !== name && nk(x) === nk(nn))) return toast('Ce caissier existe déjà chez ' + a.n + '.'); renameCash(id, name, nn); back(); } }, 'Enregistrer le nom'),
+        h('h3', null, 'Solde de départ'),
+        F('Reste réel de ce caissier aujourd’hui (actuellement ' + num(a.c.byCash[name] || 0) + ')', inp('cOpen', '', { inputmode: 'text', placeholder: 'ex. 9m ou 90000' })),
+        h('button', { class: 'btn', onclick: () => { const raw = val('cOpen'); if (raw === '') return toast('Indiquez le montant.'); const v = C.parseAmt(raw).v; if (!isFinite(v) || v < 0) return toast('Montant invalide.');
+          const diff = v - (a.c.byCash[name] || 0); if (!diff) { toast('Le reste est déjà à ce montant.'); return back(); }
+          const now = Date.now(); merge('pay', C.dayKey(now), { o: { [uid()]: { k: 'r', a: id, c: name, m: diff, t: now, n: 'Solde de départ de ' + name + ' fixé à ' + num(v) } } }, 'Solde de ' + name + ' fixé à ' + fmt(v)); back(); } }, 'Fixer son solde de départ'),
+        h('h3', null, 'Autres actions'),
         others.length ? F('Déplacer vers un autre agent', h('select', { id: 'cTo' }, [h('option', { value: '' }, 'Garder chez ' + a.n)].concat(others.map(x => h('option', { value: x.id }, x.n))))) : null,
         others.length ? h('button', { class: 'btn', onclick: () => { const to = val('cTo'); if (!to) return toast('Choisissez l’agent de destination.'); applyRegroup([{ src: a, toId: to, to: '', c: name, cashOnly: true, manual: true }]); back(); } }, 'Déplacer avec ses dépôts') : null,
         h('button', { class: 'btn d', onclick: () => ask('Retirer « ' + name + ' » de ' + a.n + ' ?' + (n ? ' Ses ' + n + ' dépôt(s) restent dans la dette de ' + a.n + ', sans caissier.' : ''), 'Retirer le caissier', () => renameCash(id, name, ''), back) }, 'Retirer ce caissier'),
