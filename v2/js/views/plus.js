@@ -1,0 +1,42 @@
+/* Plus : tout ce qui n'est pas la saisie quotidienne, rangé par thème. */
+import { C, h, fDT, menuRow, prevMonth } from '../lib.js';
+import { S, owner, can, pending, active, opName } from '../state.js';
+import { go } from '../main.js';
+import { sheetPending, sheetJournal } from '../sheets/ops.js';
+import { sheetMgmt, sheetImport, sheetCommHub } from '../sheets/imports.js';
+import { sheetSettings, sheetTheme, backup } from '../sheets/settings.js';
+import { regroupPlan, sheetRegroup, dupPlan, sheetDup } from '../sheets/cleanup.js';
+import { sheetAgentEdit } from '../sheets/agent.js';
+
+const group = (title, ...rows) => { const r = rows.flat().filter(Boolean); return r.length ? [h('p', { class: 'section-title' }, title), h('section', { class: 'card flush' }, h('div', { class: 'rows' }, r))] : null; };
+
+export function vPlus() {
+  if (!owner()) return [
+    group('Mon activité', menuRow('list', 'Mon journal du jour', 'Mes dépôts d’aujourd’hui', sheetJournal),
+      can('rep') ? menuRow('chart', 'Rapports', 'Dépôts et encaissements', () => go('rapports')) : null),
+    group('Compte', menuRow('user', 'Mon compte', 'Mot de passe, échanges, déconnexion', sheetSettings), menuRow('moon', 'Apparence', 'Clair, sombre ou automatique', sheetTheme))
+  ];
+  const pend = pending().length, lm = S.D.reduce((m, d) => d.mg && d.t > m ? d.t : m, 0), pm = prevMonth();
+  const miss = new Date().getDate() >= 3 ? active().filter(a => S.D.some(o => !o.x && o.a === a.id && C.monthKey(o.t) === pm) && !S.O.some(o => o.k === 'm' && !o.x && o.a === a.id && o.month === pm)).length : 0;
+  const plan = regroupPlan().length, dups = dupPlan().length;
+  return [
+    group('Contrôle du jour',
+      menuRow('check', 'Dépôts à valider', pend ? 'Saisis par ' + opName() : 'Rien en attente', sheetPending, pend || null),
+      menuRow('list', 'Journal du jour', 'Toutes les opérations d’aujourd’hui', sheetJournal)),
+    group('Imports',
+      menuRow('upload', 'Site management', lm ? 'Dernier dépôt importé : ' + fDT(lm) : 'Deposit history ou Profit report', sheetMgmt, !lm || Date.now() - lm > 36 * 3600000 ? '!' : null, 'bad'),
+      menuRow('telegram', 'Groupe Telegram', 'Historique JSON exporté de Telegram Desktop', sheetImport)),
+    group('Finances',
+      menuRow('percent', 'Commissions', miss ? miss + ' agent(s) à saisir pour ' + pm : 'Importer le Profit report ou saisir', sheetCommHub, miss || null),
+      menuRow('chart', 'Rapports et conseils', 'Bénéfice, détail par agent, 14 jours', () => go('rapports')),
+      menuRow('wallet', 'Caisse et soldes', 'Espèces, management, USDT, dépenses', () => go('caisse'))),
+    group('Agents',
+      menuRow('users', 'Nouvel agent', 'Créer une fiche à la main', () => sheetAgentEdit()),
+      plan ? menuRow('merge', 'Comptes à regrouper', plan + ' compte(s) selon votre liste', sheetRegroup, plan) : null,
+      dups ? menuRow('alert', 'Doublons', dups + ' doublon(s) à nettoyer', sheetDup, dups, 'bad') : null),
+    group('Application',
+      menuRow('gear', 'Réglages', 'Opérateurs, valeurs par défaut, noms des comptes', sheetSettings),
+      menuRow('save', 'Sauvegarde complète', 'Télécharger toutes les données (JSON)', backup),
+      menuRow('moon', 'Apparence', 'Clair, sombre ou automatique', sheetTheme))
+  ];
+}

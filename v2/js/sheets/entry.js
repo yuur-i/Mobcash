@@ -1,0 +1,98 @@
+/* Saisie rapide au clavier : dépôt, paiement, retrait, je lui dois, payé à l'agent, correction. */
+import { C, $, h, setKids, num, fmt, uid, localISO, F, inp, chipRow } from '../lib.js';
+import { S, owner, can, active, findA, bal, mainName, noMain, cLim } from '../state.js';
+import { sheet, close, toast, copy } from '../ui.js';
+import { merge } from '../store.js';
+
+const KL = { dep: 'Dépôt', p: 'Paiement reçu', w: 'Retrait payé par moi', r: 'Correction', d: 'Je lui dois', o: 'Payé à l’agent' };
+const WITH_CASH = ['dep', 'p', 'd', 'o'];
+
+export function sheetOp(kind, agentId, cash) {
+  S.sheetAgent = null;
+  if (!owner()) kind = 'dep';
+  const act = active();
+  if (!act.length) { toast('Ajoutez d’abord un agent.'); return; }
+  const t0 = localISO(Date.now());
+  const st = { kind: kind || 'dep', a: agentId || act[0].id, c: cash || '', force: false, amt: '', neg: false, more: false, t: t0, note: '', col: '' };
+  const kinds = owner() ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['w', 'Retrait payé'], ['d', 'Je lui dois'], ['o', 'Payé à l’agent'], ['r', 'Correction']] : [['dep', 'Dépôt']];
+  const box = h('div', { class: 'form' });
+  const sign = k => k === 'dep' || k === 'r' || k === 'o' ? 1 : -1;
+
+  function press(k) {
+    if (k === 'del') st.amt = st.amt.slice(0, -1);
+    else if (k === '±') st.neg = !st.neg;
+    else if (/m$/.test(st.amt)) return;
+    else if (k === 'm') { if (/\d$/.test(st.amt)) st.amt += 'm'; }
+    else if (k === '000') { if (/^\d+$/.test(st.amt) && st.amt.length < 10) st.amt += '000'; }
+    else if (k === ',') { if (/^\d+$/.test(st.amt)) st.amt += ','; }
+    else if (st.amt.length < 12) st.amt += k;
+    prev();
+  }
+  function draw() {
+    const a = findA(st.a) || act[0];
+    const key = (t, k, cls, lab) => h('button', { class: 'key' + (cls ? ' ' + cls : ''), 'aria-label': lab, onclick: () => press(k || t) }, t);
+    setKids(box,
+      kinds.length > 1 ? chipRow(kinds, st.kind, k => { st.kind = k; if (k !== 'r') st.neg = false; if (!WITH_CASH.includes(k)) st.c = ''; draw(); }, true) : null,
+      F('Agent', h('select', { id: 'oAg', onchange: e => { st.a = e.target.value; st.c = ''; draw(); } }, act.map(x => h('option', { value: x.id, selected: x.id === a.id }, x.n + (can('det') ? (x.c.debt < 0 ? ' — ' : ' — reste ') + bal(x.c.debt) : ''))))),
+      WITH_CASH.includes(st.kind) && a.cash && a.cash.length ? chipRow((st.kind === 'dep' && noMain(a) ? [] : ['']).concat(a.cash).map(n => [n, n || (st.kind === 'dep' ? mainName(a) : 'Tout l’agent')]), st.c, n => { st.c = n; draw(); }, true) : null,
+      h('div', { class: 'disp' }, h('small', { id: 'oHead' }), h('b', { id: 'oDisp' }), h('p', { class: 'hint', id: 'oPrev' })),
+      h('div', { class: 'pad' }, key('7'), key('8'), key('9'), key('←', 'del', '', 'Effacer'), key('4'), key('5'), key('6'), key('m', 'm', 'km', 'm : millions de centimes'), key('1'), key('2'), key('3'), key('000'),
+        st.kind === 'r' ? key('±', '±', '', 'Changer le signe') : key(',', ',', '', 'Virgule'), key('0'), h('button', { class: 'key ok', id: 'oSave', onclick: save }, 'VALIDER')),
+      h('button', { class: 'btn s', style: 'align-self:flex-start', onclick: () => { st.more = !st.more; draw(); } }, st.more ? 'Masquer les options' : 'Date, note' + (st.kind === 'p' ? ', encaisseur' : '')),
+      st.more && st.kind === 'p' ? F('Encaissé par (laisser vide si c’est vous)', h('input', { id: 'oCol', value: st.col, autocomplete: 'off', list: 'colList', placeholder: 'Moi', oninput: e => { st.col = e.target.value.trim(); } })) : null,
+      st.more && st.kind === 'p' ? h('datalist', { id: 'colList' }, Array.from(new Set(S.P.filter(x => x.col).map(x => x.col))).map(n => h('option', { value: n }))) : null,
+      st.more ? F('Date et heure', inp('oT', st.t, { type: 'datetime-local', oninput: e => { st.t = e.target.value; } })) : null,
+      st.more ? F('Note', inp('oNote', st.note, { oninput: e => { st.note = e.target.value.trim(); } })) : null);
+    box.querySelectorAll('.chips.scroll .chip[aria-pressed="true"]').forEach(e => { const row = e.parentNode; row.scrollLeft = Math.max(0, e.offsetLeft - (row.clientWidth - e.offsetWidth) / 2); });
+    prev();
+  }
+  function read() { const p = C.parseAmt(st.amt.replace(/,$/, '')); return isFinite(p.v) && p.v > 0 ? (st.kind === 'r' && st.neg ? -p.v : p.v) : NaN; }
+  function prev() {
+    const a = findA(st.a), m = read(), el = $('#oPrev'), btn = $('#oSave'); if (!el) return;
+    $('#oHead').textContent = KL[st.kind] + ' · ' + a.n + (st.c ? ' › ' + st.c : st.kind === 'dep' && a.mn ? ' › ' + a.mn : '') + (st.amt ? ' · tapé ' + st.amt : '');
+    $('#oDisp').textContent = isFinite(m) ? (m < 0 ? '−' : '') + num(Math.abs(m)) + ' DA' : '0';
+    el.className = 'hint'; btn.disabled = false;
+    if (!isFinite(m)) { el.textContent = can('det') ? (a.c.debt < 0 ? 'Actuellement : ' : 'Reste actuel : ') + bal(a.c.debt) + ' · « 5 » puis « m » = 50 000 DA' : '« 5 » puis « m » = 50 000 DA'; btn.disabled = true; return; }
+    if (st.kind === 'dep' && noMain(a) && !st.c) { el.className = 'hint bad'; el.textContent = 'Choisissez le caissier qui reçoit ce dépôt.'; btn.disabled = true; return; }
+    const after = a.c.debt + sign(st.kind) * m;
+    el.replaceChildren(...(can('det') ? [after < 0 ? 'après : ' : 'reste après : ', h('b', { class: 'n' }, bal(after))] : ['prêt à valider']));
+    const cl = st.kind === 'dep' && st.c ? cLim(a, st.c) : 0, cAfter = (a.c.byCash[st.c] || 0) + m;
+    const overA = st.kind === 'dep' && a.lim && after > a.lim, overC = cl > 0 && cAfter > cl;
+    if ((overA || overC) && !a.ovr) {
+      el.className = 'hint bad';
+      const what = overC ? 'limite de ' + st.c + ' (' + fmt(cl) + ')' : 'limite de ' + fmt(a.lim);
+      if (owner()) { el.append(' · dépasse la ' + what + '. ', h('button', { class: 'btn s', onclick: () => { st.force = !st.force; prev(); } }, st.force ? 'Dépassement accepté' : 'Accepter le dépassement')); btn.disabled = !st.force; }
+      else { el.append(can('det') ? ' · ' + what + ' dépassée. Dépôt bloqué : demandez l’accord de l’administrateur.' : overC ? ' · limite de crédit de ce caissier atteinte. Dépôt bloqué : demandez l’accord de l’administrateur.' : ' · limite de crédit de cet agent atteinte. Dépôt bloqué : demandez l’accord de l’administrateur.'); btn.disabled = true; }
+    }
+  }
+  function save() {
+    const m = read(); if (!isFinite(m) || $('#oSave').disabled) return;
+    const tv = st.t, t = !tv || tv === localISO(Date.now()) || tv === t0 ? Date.now() : (Date.parse(tv) || Date.now()), id = uid(), day = C.dayKey(t), n = st.note;
+    const a = findA(st.a), after = a.c.debt + sign(st.kind) * m;
+    if (st.kind === 'dep') merge('dep', day, { o: { [id]: { a: st.a, c: st.c, m: m, t: t, by: owner() ? 'o' : 's', n: n } } });
+    else merge('pay', day, { o: { [id]: Object.assign({ k: st.kind, a: st.a, m: m, t: t, n: n }, st.kind === 'p' && st.col ? { col: st.col } : {}, st.kind !== 'w' && st.kind !== 'r' && st.c ? { c: st.c } : {}) } });
+    const msg = st.kind === 'o' ? 'Payé ' + fmt(m) + ' à ' + a.n + (after < 0 ? ' — Je vous dois encore ' + fmt(-after) : after > 0 ? ' — Reste ' + fmt(after) : ' — Nous sommes à jour')
+      : st.kind === 'd' ? 'Je vous dois ' + fmt(m) + (after < 0 ? ' — Total dû : ' + fmt(-after) : ' — Reste ' + fmt(after))
+      : st.kind === 'p' ? 'Versé ' + fmt(m) + (after < 0 ? ' — Je vous dois ' + fmt(-after) : ' — Reste ' + fmt(after))
+      : st.kind === 'dep' ? 'Dépôt ' + fmt(m) + (st.c ? ' ' + st.c : '') + (can('det') ? ' — Reste ' + fmt(after) : ' enregistré') : null;
+    const det = can('det');
+    sheet('Enregistré',
+      h('section', { class: 'hero' }, h('span', { class: 'eyebrow' }, a.n + (st.c ? ' › ' + st.c : '')),
+        h('div', { class: 'big' + (det && after < 0 ? ' owe' : '') }, num(det ? Math.abs(after) : m), h('small', null, 'DA')),
+        h('p', { class: 'meta' }, !det ? 'Dépôt enregistré' : after < 0 ? 'Je lui dois maintenant' : 'Nouveau reste à payer')),
+      h('div', { class: 'acts grid' }, h('button', { class: 'btn p', onclick: () => sheetOp(st.kind, st.a, st.c) }, 'Nouvelle saisie'),
+        msg ? h('button', { class: 'btn', onclick: () => copy(msg) }, 'Copier pour Telegram') : null, h('button', { class: 'btn', onclick: close }, 'Terminé')),
+      msg ? h('p', { class: 'hint n' }, msg) : null);
+  }
+  /* Clavier physique (ordinateur) : chiffres, m, retour arrière, Entrée. */
+  const onKey = e => {
+    if (!box.isConnected) return document.removeEventListener('keydown', onKey);
+    if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.key === 'Enter' && e.target && e.target.tagName === 'BUTTON') return;
+    if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === 'm' || e.key === 'M') press('m'); else if (e.key === ',' || e.key === '.') press(',');
+    else if (e.key === 'Backspace') press('del'); else if (e.key === 'Enter') save(); else return;
+    e.preventDefault();
+  };
+  document.addEventListener('keydown', onKey);
+  sheet('Saisie', box); draw();
+}

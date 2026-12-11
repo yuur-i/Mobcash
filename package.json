@@ -1,0 +1,8 @@
+{
+  "name": "mobcash",
+  "private": true,
+  "description": "Mobcash Agents — static PWA. Only used to run the core tests.",
+  "scripts": {
+    "test": "node --test"
+  }
+}
