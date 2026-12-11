@@ -400,6 +400,8 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
       if (linked.has(r.mg)) { out.skip++; return; }
       const tg = map[r.key];
       if (!tg) { out.ign++; return; }
+      /* même dépôt déjà importé sous un autre intitulé de compte : même agent, même montant, même seconde */
+      if (deps.some(d => !d.x && d.mg && d.a === tg.a && d.m === r.m && Math.abs(d.t - r.t) < 2000)) { out.skip++; return; }
       let best = null, bd = H12 + 1;
       cand.forEach(d => { if (used.has(d.id) || d.a !== tg.a || d.m !== r.m) return; if (d.c && tg.c && nk(d.c) !== nk(tg.c)) return; const dt = Math.abs(d.t - r.t); if (dt < bd) { bd = dt; best = d; } });
       if (best) { used.add(best.id); out.match.push({ row: r, dep: best, a: tg.a, c: tg.c }); }
@@ -566,12 +568,13 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
   function changed() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; derive(); render(); if (S.sheetAgent) sheetAgent(S.sheetAgent, true); }); }
   function derive() {
     const now = Date.now();
-    S.D = C.flat(S.dep).map(d => Object.assign(d, { kind: 'dep' }));
-    S.P = C.flat(S.pay);
+    const gone = id => !!(S.agents[id] && S.agents[id].del);
+    S.D = C.flat(S.dep).filter(d => !gone(d.a)).map(d => Object.assign(d, { kind: 'dep' }));
+    S.P = C.flat(S.pay).filter(d => !gone(d.a));
     S.O = C.flat(S.own);
     S.cfg = S.own.cfg || {};
     S.V = new Set(); for (const d in S.ver) for (const id in (S.ver[d].o || {})) S.V.add(id);
-    S.A = Object.keys(S.agents).map(id => { const a = Object.assign({ id: id }, S.agents[id]); a.c = C.calcAgent(a, S.D, S.P, now); return a; })
+    S.A = Object.keys(S.agents).filter(id => !S.agents[id].del).map(id => { const a = Object.assign({ id: id }, S.agents[id]); a.c = C.calcAgent(a, S.D, S.P, now); return a; })
       .sort((x, y) => (x.off ? 1 : 0) - (y.off ? 1 : 0) || y.c.debt - x.c.debt);
   }
   const verified = d => d.imp || d.by === 'o' || S.V.has(d.id);
@@ -690,10 +693,17 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
         debt > 0 ? h('p', { class: 'hint' }, top.slice(0, 3).map(a => a.n + ' ' + Math.round(a.c.debt / debt * 100) + ' %').join(' · ')) : null) : null,
       pend ? h('button', { class: 'notice', onclick: sheetPending }, h('b', null, pend + ' dépôt(s) à valider'), h('span', null, 'Voir ›')) : null,
       plan.length ? h('section', { class: 'card' }, h('h2', null, 'Comptes à regrouper'), h('p', { class: 'hint' }, plan.length + ' compte(s) ne sont pas rangés comme dans votre liste : ils appartiennent à ' + Array.from(new Set(plan.map(m => m.to))).join(', ') + '.'), h('button', { class: 'btn p', style: 'margin-top:8px', onclick: sheetRegroup }, 'Voir et regrouper')) : null,
-      dups ? h('button', { class: 'notice', onclick: sheetDup }, h('b', null, dups + ' doublon(s) de caissiers'), h('span', null, 'Nettoyer ›')) : null,
-      det ? h('div', { class: 'chips' }, [['all', 'Tous ' + act.length], ['bad', 'Dépassé ' + cnt('bad')], ['late', 'Retard ' + cnt('late')], ['due', 'À encaisser ' + cnt('due')]].map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(f === k), onclick: () => { S.f = k; render(); } }, l))) : null,
+      dups ? h('button', { class: 'notice', onclick: sheetDup }, h('b', null, dups + ' doublon(s) à nettoyer'), h('span', null, 'Nettoyer ›')) : null,
+      det ? h('div', { class: 'kp', role: 'group', 'aria-label': 'Affichage' }, [['agents', 'Par agent'], ['cash', 'Par caissier']].map(([k, l]) => h('button', { class: 'chip', style: 'width:100%', 'aria-pressed': String((S.mode || 'agents') === k), onclick: () => { S.mode = k; render(); } }, l))) : null,
+      det && S.mode === 'cash' ? null : det ? h('div', { class: 'chips' }, [['all', 'Tous ' + act.length], ['bad', 'Dépassé ' + cnt('bad')], ['late', 'Retard ' + cnt('late')], ['due', 'À encaisser ' + cnt('due')]].map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(f === k), onclick: () => { S.f = k; render(); } }, l))) : null,
       S.A.length > 8 ? h('input', { class: 'in', id: 'q', type: 'search', 'aria-label': 'Chercher un agent ou un caissier', placeholder: 'Chercher un agent ou un caissier', value: S.q, oninput: e => { S.q = e.target.value; render(); } }) : null,
-      h('section', { class: 'tiles', id: 'agList' }, list.length ? list.map(tile) : h('p', { class: 'empty' }, 'Aucun agent dans cette vue.')),
+      det && S.mode === 'cash' ? (() => {
+        const rowsC = []; act.forEach(a => { const names = Array.from(new Set((a.cash || []).concat(Object.keys(a.c.byCash))));
+          names.forEach(k => { if ((k === 'Compte principal' || k === 'Non réparti') && !a.c.byCash[k]) return; if (!(a.cash && a.cash.length) && k === 'Compte principal') return; rowsC.push({ a: a, k: k, m: a.c.byCash[k] || 0 }); });
+          if (!(a.cash && a.cash.length) && !a.c.byCash['Non réparti']) rowsC.push({ a: a, k: a.n, m: a.c.debt, solo: true }); });
+        const shown = rowsC.filter(r => !q || (r.k + ' ' + r.a.n).toLowerCase().includes(q)).sort((x, y) => y.m - x.m);
+        return h('section', { class: 'tiles', id: 'agList' }, shown.length ? shown.map(r => h('button', { class: 'tile', onclick: () => sheetAgent(r.a.id) }, h('b', null, r.k), h('small', { class: r.m > 0 ? 'warn' : '' }, r.solo ? 'agent direct' : 'chez ' + r.a.n), h('span', { class: 'amt' }, num(r.m)))) : h('p', { class: 'empty' }, 'Aucun caissier.')); })()
+      : h('section', { class: 'tiles', id: 'agList' }, list.length ? list.map(tile) : h('p', { class: 'empty' }, 'Aucun agent dans cette vue.')),
       owner() ? h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: () => sheetAgentEdit() }, 'Nouvel agent'), nOff ? h('button', { class: 'chip', 'aria-pressed': String(!!S.showOff), onclick: () => { S.showOff = !S.showOff; render(); } }, (S.showOff ? 'Masquer' : 'Afficher') + ' les ' + nOff + ' désactivés') : null) : null);
   }
 
@@ -706,7 +716,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
   $('#ov').addEventListener('click', e => { if (e.target.id === 'ov') close(); });
   function ask(text, yes, fn, back) {
     S.sheetAgent = null;
-    sheet('Confirmer', h('p', null, text), h('div', { class: 'acts' }, h('button', { class: 'btn d', onclick: () => { fn(); back ? back() : close(); } }, yes), h('button', { class: 'btn', onclick: () => back ? back() : close() }, 'Retour')));
+    sheet('Confirmer', h('p', null, text), h('div', { class: 'acts' }, h('button', { class: 'btn d', onclick: () => { fn(); (back && !/^Supprimer l’agent/.test(yes)) ? back() : close(); } }, yes), h('button', { class: 'btn', onclick: () => back ? back() : close() }, 'Retour')));
   }
   const F = (label, input) => h('label', { class: 'f' }, label, input);
   const inp = (id, v, extra) => h('input', Object.assign({ id: id, value: v == null ? '' : v, autocomplete: 'off' }, extra || {}));
@@ -848,6 +858,9 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
       h('p', { class: 'hint' }, 'Exemple Sam : ma part 10 %, sa part 20 %, le reste (70 %) revient à ses caissiers.'),
       F(id ? 'Recaler sa dette réelle à ce montant, à partir de maintenant (laisser vide pour ne rien changer)' : 'Dette actuelle (solde de départ)', inp('aOpen', '', { placeholder: id ? '' : '0', inputmode: 'text' })),
       id ? F('État', sel('aOff', a.off ? 1 : 0, [[0, 'Actif'], [1, 'Désactivé']])) : null,
+      id ? h('button', { class: 'btn d', onclick: () => { const ag = S.A.find(x => x.id === id), nOps = S.D.filter(x => x.a === id).length + S.P.filter(x => x.a === id).length;
+        ask('Supprimer l’agent « ' + a.n + ' » ? Sa dette de ' + fmt(ag ? ag.c.debt : 0) + ' et ses ' + nOps + ' opération(s) ne seront plus comptées nulle part. Cette action ne s’annule pas depuis l’application.', 'Supprimer l’agent',
+          () => { const doc = Object.assign({}, S.agents[id], { del: 1, off: 1, ep: {} }); delete doc.id; delete doc.c; write(() => store.put('agents', id, doc), 'Agent supprimé'); }, () => sheetAgentEdit(id)); } }, 'Supprimer cet agent') : null,
       id && !a.off ? F('Rattacher comme caissier d’un autre agent', sel('aTo', '', [['', 'Non, garder séparé']].concat(S.A.filter(x => !x.off && x.id !== id).map(x => [x.id, x.n])))) : null,
       h('button', { class: 'btn p', onclick: () => {
         const n = val('aN'); if (!n) return toast('Indiquez le nom de l’agent.');
@@ -1395,6 +1408,11 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     return (m >= 4 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) || (m >= 5 && C.lev(a, b) <= 1); }
   function dupPlan() {
     const act = S.A.filter(a => !a.off), plan = [], nh = S.cfg.nh || {};
+    const byName = {}; act.forEach(a => { (byName[nk(a.n)] = byName[nk(a.n)] || []).push(a); });
+    const nDep = a => S.D.filter(d => d.a === a.id).length;
+    for (const k in byName) if (k && byName[k].length > 1) { const l = byName[k].slice().sort((x, y) => nDep(y) - nDep(x) || Object.keys(y.ep || {}).length - Object.keys(x.ep || {}).length); l.slice(1).forEach(o => plan.push({ t: 'same', src: o, keep: l[0] })); }
+    const tw = {}; let twins = 0; S.D.forEach(d => { if (d.x) return; const k = d.a + '|' + (d.c || '') + '|' + d.m + '|' + Math.round(d.t / 1000); if (tw[k]) twins++; else tw[k] = 1; });
+    if (twins) plan.push({ t: 'twin', n: twins });
     const canon = {}; for (const k in HINTS) if (HINTS[k][1]) canon[nk(HINTS[k][1])] = HINTS[k][1];
     act.forEach(a => { const seen = []; (a.cash || []).forEach(c => { const k = seen.find(x => sameCash(x, c)); if (!k) return seen.push(c);
       const good = canon[cKey(c)], keep = [k, c].find(x => good && nk(x) === nk(good)) || (c.length > k.length ? c : k);
@@ -1412,20 +1430,39 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
   }
   function sheetDup() {
     S.sheetAgent = null; const plan = dupPlan();
-    if (!plan.length) return toast('Aucun doublon de caissier.');
-    const line = d => d.t === 'in' ? [d.a.n, '« ' + d.drop + ' » est fusionné dans « ' + d.keep + ' »'] : d.t === 'agent' ? [d.src.n, 'fiche séparée, fusionnée dans le caissier ' + d.c + ' de ' + d.host.n] : [d.c, 'présent chez ' + d.from.n + ' et ' + d.to.n + ' : gardé chez ' + d.to.n];
-    sheet('Doublons de caissiers', h('p', { class: 'hint' }, 'Le même caissier apparaît plusieurs fois. Le nettoyage garde une seule fiche et y réunit les dépôts. Rien n’est supprimé et la dette totale ne change pas.'),
+    if (!plan.length) return toast('Aucun doublon.');
+    const line = d => d.t === 'same' ? [d.src.n, 'fiche en double : réunie avec l’autre fiche ' + d.keep.n + ', les dépôts importés deux fois sont annulés'] : d.t === 'twin' ? ['Dépôts en double', d.n + ' dépôt(s) identiques (même agent, même montant, même seconde) seront annulés'] : d.t === 'in' ? [d.a.n, '« ' + d.drop + ' » est fusionné dans « ' + d.keep + ' »'] : d.t === 'agent' ? [d.src.n, 'fiche séparée, fusionnée dans le caissier ' + d.c + ' de ' + d.host.n] : [d.c, 'présent chez ' + d.from.n + ' et ' + d.to.n + ' : gardé chez ' + d.to.n];
+    sheet('Doublons', h('p', { class: 'hint' }, 'Le même agent ou le même caissier apparaît plusieurs fois. Le nettoyage garde une seule fiche et y réunit les dépôts. Un dépôt importé deux fois est annulé, donc la dette en double disparaît. Rien n’est effacé : les lignes annulées restent visibles, barrées.'),
       h('section', { class: 'card' }, h('div', { class: 'rows' }, plan.map(d => { const l = line(d); return h('div', { class: 'row' }, h('div', { class: 'g' }, h('b', null, l[0]), h('small', null, l[1]))); }))),
       h('div', { class: 'acts' }, h('button', { class: 'btn p', onclick: () => { cleanDup(0); close(); } }, 'Nettoyer ' + plan.length + ' doublon(s)'), h('button', { class: 'btn', onclick: close }, 'Annuler')));
   }
   /* Par passes : d'abord les fiches et caissiers en double entre agents, puis les noms en double dans un même agent. */
   function cleanDup(round) {
-    derive(); const plan = dupPlan(); if (!plan.length || round > 6) return;
-    const moves = plan.filter(d => d.t !== 'in').map(d => d.t === 'agent' ? { src: d.src, toId: d.host.id, to: '', c: d.c } : { src: d.from, toId: d.to.id, to: '', c: d.c, as: d.as, cashOnly: true });
+    derive(); const plan = dupPlan(); if (!plan.length || round > 8) return;
+    const same = plan.filter(d => d.t === 'same'), now = Date.now();
+    if (same.length) {
+      const docs = {}, dep = {}, pay = {};
+      same.forEach(d => { const id = d.keep.id, kd = docs[id] = docs[id] || Object.assign({}, S.agents[id]), src = S.agents[d.src.id];
+        kd.ep = Object.assign({}, src.ep, kd.ep); kd.cash = Array.from(new Set((kd.cash || []).concat(src.cash || [])));
+        S.D.forEach(x => { if (x.a === d.src.id) (dep[x.day] = dep[x.day] || {})[x.id] = { a: id }; });
+        S.P.forEach(x => { if (x.a === d.src.id) (pay[x.day] = pay[x.day] || {})[x.id] = { a: id }; });
+        docs[d.src.id] = Object.assign({}, src, { off: 1, ep: {}, moved: id }); });
+      Object.keys(docs).forEach(id => write(() => store.put('agents', id, docs[id])));
+      Object.keys(dep).forEach(d => merge('dep', d, { o: dep[d] })); Object.keys(pay).forEach(d => merge('pay', d, { o: pay[d] }));
+      return chain.then(() => cleanDup(round + 1));
+    }
+    if (plan.length === 1 && plan[0].t === 'twin') {
+      const seen = {}, dep = {}; let n = 0;
+      S.D.slice().sort((x, y) => (y.mg ? 1 : 0) - (x.mg ? 1 : 0) || x.t - y.t).forEach(d => { if (d.x) return; const k = d.a + '|' + (d.c || '') + '|' + d.m + '|' + Math.round(d.t / 1000);
+        if (seen[k]) { (dep[d.day] = dep[d.day] || {})[d.id] = { x: 1, xt: now, xb: 'o', n: 'Doublon annulé' }; n++; } else seen[k] = 1; });
+      Object.keys(dep).forEach(d => merge('dep', d, { o: dep[d] }));
+      return write(() => Promise.resolve(), n + ' dépôt(s) en double annulé(s)');
+    }
+    const moves = plan.filter(d => d.t === 'agent' || d.t === 'two').map(d => d.t === 'agent' ? { src: d.src, toId: d.host.id, to: '', c: d.c } : { src: d.from, toId: d.to.id, to: '', c: d.c, as: d.as, cashOnly: true });
     if (moves.length) { const used = {}, one = moves.filter(m => { const k = m.src.id + '>' + m.toId; if (used[m.src.id] && used[m.src.id] !== k) return false; used[m.src.id] = k; return true; }); applyRegroup(one); }
     else {
       const docs = {}, dep = {}, pay = {};
-      plan.forEach(d => { const id = d.a.id, doc = docs[id] = docs[id] || Object.assign({}, S.agents[id]);
+      plan.filter(d => d.t === 'in').forEach(d => { const id = d.a.id, doc = docs[id] = docs[id] || Object.assign({}, S.agents[id]);
         doc.cash = (doc.cash || []).filter(x => x !== d.drop); doc.ep = Object.assign({}, doc.ep); for (const k in doc.ep) if (doc.ep[k] === d.drop) doc.ep[k] = d.keep;
         S.D.forEach(x => { if (x.a === id && x.c === d.drop) (dep[x.day] = dep[x.day] || {})[x.id] = { c: d.keep }; });
         S.P.forEach(x => { if (x.a === id && x.c === d.drop) (pay[x.day] = pay[x.day] || {})[x.id] = { c: d.keep }; }); });
@@ -1470,7 +1507,12 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
   function linkEpos(names, then) {
     const map = {}, ign = S.cfg.ign || {}, unknown = [], seen = {};
     S.A.forEach(a => { for (const k in (a.ep || {})) map[k] = { a: a.id, c: a.ep[k] || '' }; });
-    names.forEach(n => { const k = C.eposKey(n); if (seen[k]) return; seen[k] = 1; if (map[k]) return; if (ign[k]) { map[k] = null; return; } unknown.push({ k: k, n: C.eposName(n) }); });
+    const byShort = {}; S.A.forEach(a => { for (const k in (a.ep || {})) byShort[k.slice(-12)] = byShort[k.slice(-12)] || { a: a.id, c: a.ep[k] || '' };
+      if (!a.off) { const t = { a: a.id, c: '' }; byShort['n:' + nk(a.n)] = byShort['n:' + nk(a.n)] || t; (a.cash || []).forEach(c => { byShort['n:' + nk(c)] = byShort['n:' + nk(c)] || { a: a.id, c: c }; }); } });
+    names.forEach(n => { const k = C.eposKey(n); if (seen[k]) return; seen[k] = 1; if (map[k]) return; if (ign[k]) { map[k] = null; return; }
+      const sh = nk(C.eposParts(n).short), hn = !(S.cfg.nh || {})[sh] && HINTS[sh], known = byShort['n:' + sh] || (hn && (hn[1] ? byShort['n:' + nk(hn[1])] : byShort['n:' + nk(hn[0])]));
+      if (known) { map[k] = known; return; }
+      unknown.push({ k: k, n: C.eposName(n) }); });
     if (!unknown.length) return then(map);
     const act = S.A.filter(a => !a.off);
     sheet('Relier les comptes du site', h('p', { class: 'hint' }, unknown.length + ' compte(s) du site ne sont pas encore reliés. Vérifiez chaque proposition : ce choix est retenu pour les prochains imports.'),
@@ -1481,7 +1523,8 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
         opts.push(['skip', 'Ignorer ce compte']);
         return F(u.n, h('select', { id: 'mp' + i }, opts.map(([v, l]) => h('option', { value: v, selected: v === pick }, l))));
       }),
-      h('button', { class: 'btn p', onclick: () => {
+      h('button', { class: 'btn p', onclick: e => {
+        if (e.currentTarget.disabled) return; e.currentTarget.disabled = true;
         const docs = {}, ignP = {};
         unknown.forEach((u, i) => {
           const v = val('mp' + i), pt = C.eposParts(u.n);
@@ -1522,7 +1565,9 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
           h('div', { class: 'rows' }, r.extra.map(d => h('div', { class: 'row' }, h('div', { class: 'g' }, h('b', null, agentName(d.a) + (d.c ? ' · ' + d.c : '')), h('small', null, fDT(d.t))), h('div', { class: 'v' }, num(d.m)))))) : null,
         h('button', { class: 'btn p', disabled: !(n || r.match.length), onclick: apply }, 'Valider ' + r.match.length + ' saisie(s) et ajouter ' + n + ' dépôt(s)'));
     }
+    let applied = false;
     function apply() {
+      if (applied) return; applied = true;
       const r = st.rec, dep = {}, ver = {};
       r.match.forEach(x => { (dep[x.dep.day] = dep[x.dep.day] || {})[x.dep.id] = { mg: x.row.mg }; (ver[x.dep.day] = ver[x.dep.day] || {})[x.dep.id] = 1; });
       const add = r.miss.filter(x => x.on);
