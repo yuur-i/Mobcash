@@ -402,6 +402,8 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
     kids.flat(9).forEach(c => { if (c == null || c === false) return; e.append(c.nodeType ? c : document.createTextNode(String(c))); });
     return e;
   }
+  /* Remplace le contenu d'un bloc en ignorant les éléments vides. */
+  function setKids(node, ...kids) { node.replaceChildren(...kids.flat(9).filter(x => x != null && x !== false)); }
   const num = n => Math.round(n).toLocaleString('fr-FR').replace(/ /g, ' ');
   const fmt = n => num(n) + ' DA';
   const p2 = n => String(n).padStart(2, '0');
@@ -640,9 +642,12 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
   /* ---------- Agents ---------- */
   function vAgents() {
     const q = S.q.trim().toLowerCase();
-    const list = S.A.filter(a => !q || (a.n + ' ' + (a.city || '') + ' ' + (a.cash || []).join(' ')).toLowerCase().includes(q));
+    const list = S.A.filter(a => (S.showOff || !a.off) && (!q || (a.n + ' ' + (a.city || '') + ' ' + (a.cash || []).join(' ')).toLowerCase().includes(q)));
+    const plan = owner() ? regroupPlan() : [], nOff = S.A.filter(a => a.off).length;
     return frag(h('div', { class: 'acts' }, h('input', { class: 'in', id: 'q', type: 'search', placeholder: 'Chercher un agent ou un caissier', value: S.q, style: 'flex:1', oninput: e => { S.q = e.target.value; render(); } }),
       owner() ? h('button', { class: 'btn', onclick: () => sheetAgentEdit() }, 'Nouvel agent') : null),
+      plan.length ? h('section', { class: 'card' }, h('h2', null, 'Comptes à regrouper'), h('p', { class: 'hint' }, plan.length + ' comptes sont enregistrés comme agents séparés alors qu’ils appartiennent à ' + Array.from(new Set(plan.map(m => m.to))).join(', ') + ' d’après votre liste.'), h('button', { class: 'btn p', onclick: sheetRegroup }, 'Voir et regrouper')) : null,
+      owner() && nOff ? h('div', { class: 'chips' }, h('button', { class: 'chip', 'aria-pressed': String(!!S.showOff), onclick: () => { S.showOff = !S.showOff; render(); } }, (S.showOff ? 'Masquer' : 'Afficher') + ' les ' + nOff + ' fiches désactivées')) : null,
       h('section', { class: 'card', id: 'agList' }, list.length ? h('div', { class: 'rows' }, list.filter(a => owner() || !a.off).map(a => rowAgent(a, null, a.off ? 'Désactivé' : a.c.over ? 'Limite dépassée' : a.c.late ? 'Retard ' + a.c.since + ' j' : null))) : h('p', { class: 'empty' }, S.A.length ? 'Aucun agent ne correspond.' : 'Aucun agent enregistré.')));
   }
 
@@ -708,7 +713,7 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
     const box = h('div', { class: 'form' });
     function draw() {
       const a = S.A.find(x => x.id === st.a) || act[0], keepAmt = val('oAmt'), keepNote = val('oNote'), keepT = val('oT'), keepCol = val('oCol');
-      box.replaceChildren(
+      setKids(box, 
         kinds.length > 1 ? h('div', { class: 'chips' }, kinds.map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(st.kind === k), onclick: () => { st.kind = k; draw(); } }, l))) : null,
         F('Agent', h('select', { id: 'oAg', onchange: e => { st.a = e.target.value; st.c = ''; draw(); } }, act.map(x => h('option', { value: x.id, selected: x.id === a.id }, x.n + (can('det') ? ' — reste ' + fmt(x.c.debt) : ''))))),
         st.kind === 'dep' && a.cash && a.cash.length ? h('div', { class: 'chips' }, [''].concat(a.cash).map(n => h('button', { class: 'chip', 'aria-pressed': String(st.c === n), onclick: () => { st.c = n; draw(); } }, n || 'Compte principal'))) : null,
@@ -784,6 +789,7 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
       h('p', { class: 'hint' }, 'Exemple Sam : ma part 10 %, sa part 20 %, le reste (70 %) revient à ses caissiers.'),
       F(id ? 'Recaler sa dette réelle à ce montant, à partir de maintenant (laisser vide pour ne rien changer)' : 'Dette actuelle (solde de départ)', inp('aOpen', '', { placeholder: id ? '' : '0', inputmode: 'text' })),
       id ? F('État', sel('aOff', a.off ? 1 : 0, [[0, 'Actif'], [1, 'Désactivé']])) : null,
+      id && !a.off ? F('Rattacher comme caissier d’un autre agent', sel('aTo', '', [['', 'Non, garder séparé']].concat(S.A.filter(x => !x.off && x.id !== id).map(x => [x.id, x.n])))) : null,
       h('button', { class: 'btn p', onclick: () => {
         const n = val('aN'); if (!n) return toast('Indiquez le nom de l’agent.');
         const lim = C.parseAmt(val('aLim') || '0').v;
@@ -797,6 +803,8 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
         delete doc.id; delete doc.c;
         const nid = id || uid();
         write(() => store.put('agents', nid, doc), 'Agent enregistré');
+        const to = id ? val('aTo') : '';
+        if (to) { chain.then(() => { derive(); applyRegroup([{ src: S.A.find(x => x.id === id), toId: to, to: '', c: n }]); }); return close(); }
         id ? sheetAgent(id) : close();
       } }, 'Enregistrer')));
   }
@@ -819,7 +827,7 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
     }
     function draw() {
       const d = data();
-      box.replaceChildren(h('div', { class: 'chips' }, [[1, 'Aujourd’hui'], [7, '7 jours'], [30, '30 jours'], [90, '90 jours']].map(([n, l]) => h('button', { class: 'chip', 'aria-pressed': String(days === n), onclick: () => { days = n; draw(); } }, l))),
+      setKids(box, h('div', { class: 'chips' }, [[1, 'Aujourd’hui'], [7, '7 jours'], [30, '30 jours'], [90, '90 jours']].map(([n, l]) => h('button', { class: 'chip', 'aria-pressed': String(days === n), onclick: () => { days = n; draw(); } }, l))),
         h('textarea', { class: 'in n', rows: 12, readonly: true, style: 'font-size:13px' }, text(d)),
         h('div', { class: 'acts' }, h('button', { class: 'btn p', onclick: () => copy(text(d)) }, 'Copier pour Telegram'), h('button', { class: 'btn', onclick: () => image(d) }, 'Image du relevé'), h('button', { class: 'btn', onclick: () => sheetAgent(id) }, 'Retour')));
     }
@@ -887,7 +895,7 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
   function sheetExpense() {
     let cat = 'sal';
     const box = h('div', { class: 'form' });
-    const draw = () => box.replaceChildren(h('div', { class: 'chips' }, [['sal', 'Salaire Salim'], ['frais', 'Frais'], ['perso', 'Retrait personnel']].map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(cat === k), onclick: () => { cat = k; draw(); } }, l))),
+    const draw = () => setKids(box, h('div', { class: 'chips' }, [['sal', 'Salaire Salim'], ['frais', 'Frais'], ['perso', 'Retrait personnel']].map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(cat === k), onclick: () => { cat = k; draw(); } }, l))),
       F('Montant', inp('eM', cat === 'sal' ? (S.cfg.salary || 100000) : '', { class: 'amt', inputmode: 'text' })), F('Note', inp('eN')),
       h('p', { class: 'hint' }, cat === 'perso' ? 'Un retrait personnel sort de la caisse sans réduire le bénéfice.' : 'Compté dans les charges du mois.'),
       h('button', { class: 'btn p', onclick: () => { const m = C.parseAmt(val('eM')).v; if (!(m > 0)) return toast('Montant invalide.'); ownOp({ k: 'e', cat: cat, m: m, t: Date.now(), n: val('eN') }, 'Dépense enregistrée'); if (cat === 'sal') merge('own', 'cfg', { salary: m }); close(); } }, 'Enregistrer'));
@@ -921,7 +929,7 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
     function prev() { const a = S.A.find(x => x.id === st.a), r = calc(); $('#cP').replaceChildren(...[ 'Commission ', h('b', { class: 'n' }, fmt(r.com)), ' · ma part ', h('b', { class: 'n' }, fmt(r.mine)), ' · agent ', h('b', { class: 'n' }, fmt(r.his)), r.cashiers > 0 ? [' · caissiers ', h('b', { class: 'n' }, fmt(r.cashiers))] : null, ' · ', (a.mode === 'cash' ? 'payé en espèces : ' : 'déduit de sa dette : ') + fmt(r.side)].flat().filter(x => x != null)); }
     function draw() {
       const a = S.A.find(x => x.id === st.a), dup = S.O.some(o => o.k === 'm' && !o.x && o.a === st.a && o.month === st.month);
-      box.replaceChildren(F('Agent', h('select', { onchange: e => { st.a = e.target.value; draw(); } }, act.map(x => h('option', { value: x.id, selected: x.id === st.a }, x.n)))),
+      setKids(box, F('Agent', h('select', { onchange: e => { st.a = e.target.value; draw(); } }, act.map(x => h('option', { value: x.id, selected: x.id === st.a }, x.n)))),
         F('Mois', h('input', { type: 'month', value: st.month, onchange: e => { st.month = e.target.value; draw(); } })),
         h('div', { class: 'two' }, F('Total dépôts du mois', inp('cD', Math.round(depOf()), { inputmode: 'text', oninput: prev })), F('Total retraits payés aux joueurs', inp('cW', '', { inputmode: 'text', placeholder: '0', oninput: prev }))),
         F('Commission réelle versée par 1xbet (facultatif)', inp('cO', '', { type: 'number', placeholder: 'calculée : ' + (a.rd == null ? 5 : a.rd) + ' % dépôts + ' + (a.rw == null ? 2 : a.rw) + ' % retraits', oninput: prev })),
@@ -1075,7 +1083,7 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
     const box = h('div', { class: 'form' });
     const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
     function draw() {
-      if (!st.parsed) return box.replaceChildren(
+      if (!st.parsed) return setKids(box, 
         h('p', null, 'Dans Telegram Desktop : ouvrez le groupe de l’agent, menu ⋮, « Exporter l’historique », format JSON, sans médias. Choisissez ensuite le fichier result.json ici.'),
         h('label', { class: 'btn p', style: 'display:inline-flex;align-items:center;justify-content:center' }, 'Choisir le fichier result.json', h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: e => readFile(e, j => {
           st.parsed = C.parseTelegram(j); if (!st.parsed.lines.length) { st.parsed = null; return toast('Aucune ligne de dépôt ou de versement reconnue.'); }
@@ -1086,7 +1094,7 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
       let bal = st.plan.open; const rows = st.plan.rows;
       rows.forEach(l => { if (l.kind === 'dep' && l.on) bal += l.m; if (l.kind === 'pay' && l.on) bal -= l.m; l.bal = bal; if (l.kind === 'reste') { l.calc = bal; l.ok = bal === l.m; } });
       const n = rows.filter(l => l.on).length, bad = rows.filter(l => l.kind === 'reste' && !l.ok).length;
-      box.replaceChildren(
+      setKids(box, 
         F('Agent concerné', h('select', { onchange: e => { st.a = e.target.value; } }, [h('option', { value: '', selected: !st.a }, 'Créer l’agent « ' + (st.parsed.name || 'Sans nom') + ' »')].concat(S.A.map(a => h('option', { value: a.id, selected: a.id === st.a }, a.n))))),
         h('label', { style: 'display:flex;gap:8px;align-items:center' }, h('input', { type: 'checkbox', checked: st.open, onchange: e => { st.open = e.target.checked; st.plan = null; draw(); } }), 'Partir du premier « Reste » comme solde de départ'),
         h('p', { class: 'hint ' + (bad ? 'bad' : 'ok') }, n + ' lignes à importer · solde de départ ' + fmt(st.plan.open) + ' · reste calculé ' + fmt(bal) + (bad ? ' · ' + bad + ' contrôle(s) « Reste » en écart : décochez ou corrigez les lignes en cause.' : ' · tous les « Reste » du chat concordent.') + (st.parsed.skipped ? ' · ' + st.parsed.skipped + ' messages ignorés.' : '')),
@@ -1230,6 +1238,41 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
     return box;
   }
 
+
+  /* ---------- Regrouper des agents séparés sous un agent principal ---------- */
+  function regroupPlan() {
+    const plan = [];
+    S.A.forEach(a => { if (a.off) return; const hnt = HINTS[nk(a.n)]; if (!hnt || nk(a.n) === nk(hnt[0])) return; plan.push({ src: a, to: hnt[0], c: hnt[1] }); });
+    return plan;
+  }
+  function applyRegroup(plan) {
+    const docs = {}, dep = {}, pay = {}, now = Date.now();
+    const blank = n => ({ n: n, city: '', cash: [], lim: S.cfg.defLim || 500000, days: S.cfg.defDays || 3, rd: 5, rw: 2, mine: 20, mode: 'deduct', ep: {} });
+    plan.forEach(mv => {
+      let id = mv.toId || Object.keys(docs).find(i => !docs[i].off && nk(docs[i].n) === nk(mv.to)) || (S.A.find(a => !a.off && a.id !== mv.src.id && nk(a.n) === nk(mv.to)) || {}).id, fresh = false;
+      if (!id) { id = uid(); docs[id] = blank(mv.to); fresh = true; }
+      if (!docs[id]) { docs[id] = Object.assign({}, S.agents[id]); }
+      const d = docs[id], src = S.agents[mv.src.id]; d.ep = Object.assign({}, d.ep); d.cash = (d.cash || []).slice();
+      let c = mv.c; if (c) { c = d.cash.find(x => nk(x) === nk(c)) || c; if (!d.cash.includes(c)) d.cash.push(c); }
+      for (const k in (src.ep || {})) d.ep[k] = c;
+      if (!c && (fresh || !d.city)) ['city', 'tel', 'lim', 'days', 'jour', 'rd', 'rw', 'mine', 'his', 'mode'].forEach(f => { if (src[f] != null && src[f] !== '') d[f] = src[f]; });
+      if (src.open) (pay[C.dayKey(src.openT || now)] = pay[C.dayKey(src.openT || now)] || {})[uid()] = { k: 'r', a: id, m: +src.open, t: src.openT || now, n: 'Solde de départ de ' + src.n };
+      S.D.forEach(x => { if (x.a === mv.src.id && (!src.openT || x.t >= src.openT)) (dep[x.day] = dep[x.day] || {})[x.id] = { a: id, c: x.c || c }; });
+      S.P.forEach(x => { if (x.a === mv.src.id && (!src.openT || x.t >= src.openT)) (pay[x.day] = pay[x.day] || {})[x.id] = { a: id }; });
+      docs[mv.src.id] = Object.assign({}, src, { off: 1, ep: {}, moved: id });
+    });
+    Object.keys(docs).forEach(id => write(() => store.put('agents', id, docs[id])));
+    Object.keys(dep).forEach(d => merge('dep', d, { o: dep[d] }));
+    Object.keys(pay).forEach(d => merge('pay', d, { o: pay[d] }));
+    write(() => Promise.resolve(), plan.length + ' compte(s) regroupé(s)');
+  }
+  function sheetRegroup() {
+    S.sheetAgent = null; const plan = regroupPlan();
+    sheet('Regrouper selon votre liste', h('p', { class: 'hint' }, 'Chaque compte ci-dessous devient un caissier de son agent principal. Ses dépôts, ses paiements et sa dette passent sur l’agent principal ; l’ancienne fiche est désactivée. Rien n’est supprimé.'),
+      h('section', { class: 'card' }, h('div', { class: 'rows' }, plan.map(mv => h('div', { class: 'row' }, h('div', { class: 'g' }, h('b', null, mv.src.n), h('small', null, 'devient ' + (mv.c ? 'le caissier ' + mv.c + ' de ' + mv.to : 'le compte principal de ' + mv.to))), h('div', { class: 'v' }, fmt(mv.src.c.debt)))))),
+      h('div', { class: 'acts' }, h('button', { class: 'btn p', onclick: () => { applyRegroup(plan); close(); } }, 'Regrouper ' + plan.length + ' comptes'), h('button', { class: 'btn', onclick: close }, 'Annuler')));
+  }
+
   /* ---------- Import du site management ---------- */
   function readText(e, fn) { const f = e.target.files && e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => fn(String(r.result)); r.readAsText(f); }
   function sheetMgmt() {
@@ -1294,7 +1337,7 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
     function draw() {
       st.rec = st.rec || C.reconcile(list, S.D, map, from());
       const r = st.rec, n = r.miss.filter(x => x.on).length, nm = id => (S.agents[id] && S.agents[id].n) || 'Nouvel agent';
-      box.replaceChildren(
+      setKids(box, 
         h('div', { class: 'chips' }, (lastT ? [['last', 'Depuis le dernier import']] : []).concat([['jour', 'Aujourd’hui'], ['7j', '7 jours'], ['tout', 'Tout le fichier']]).map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(st.per === k), onclick: () => { st.per = k; st.rec = null; draw(); } }, l))),
         h('div', { class: 'kp' }, kp('Dépôts du site sur la période', String(r.n)), kp('Déjà importés', String(r.skip)), kp('Correspondent à une saisie', String(r.match.length)), kp('Manquent dans l’application', String(r.miss.length), r.miss.length ? 'pos' : '')),
         r.ign ? h('p', { class: 'hint' }, r.ign + ' dépôt(s) sur des comptes ignorés.') : null,
