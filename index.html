@@ -70,7 +70,7 @@ button.row.menu{min-height:64px}.chev{font-size:22px;color:var(--gold)}
 .badge{font:700 12px var(--f-d);background:var(--acc);color:var(--acc-ink);border-radius:99px;padding:3px 10px}
 .row .g{flex:1;min-width:0}.row .g b{display:block;font-weight:700;overflow-wrap:anywhere}.row .g small{color:var(--mute);font-size:12px;display:block}
 .row .v{text-align:right;font-family:var(--f-d);font-weight:600;white-space:nowrap}.row .v small{display:block;font-family:var(--f-b);font-weight:500;color:var(--mute);font-size:12px}
-.owe{color:var(--acc)!important}.pill.owe{color:var(--acc)}p.owe{font-weight:700;font-size:14px}.tile small.owe{font-weight:700}.row.tap{cursor:pointer;-webkit-tap-highlight-color:transparent}.row.tap:active{opacity:.6}.row small.bad{color:var(--bad);font-weight:700}.stripe{width:3px;align-self:stretch;border-radius:3px;background:var(--line)}.stripe.ok{background:var(--ok)}.stripe.warn{background:var(--warn)}.stripe.bad{background:var(--bad)}
+.owe{color:var(--acc)!important}.pill.owe{color:var(--acc)}p.owe{font-weight:700;font-size:14px}.tile small.owe{font-weight:700}.row small.cb{display:block;color:var(--acc);margin-top:2px}.row.tap{cursor:pointer;-webkit-tap-highlight-color:transparent}.row.tap:active{opacity:.6}.row small.bad{color:var(--bad);font-weight:700}.stripe{width:3px;align-self:stretch;border-radius:3px;background:var(--line)}.stripe.ok{background:var(--ok)}.stripe.warn{background:var(--warn)}.stripe.bad{background:var(--bad)}
 .bar{height:6px;border-radius:99px;background:var(--soft);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;border-radius:99px;background:var(--ok)}.bar.warn i{background:var(--warn)}.bar.bad i{background:var(--bad)}
 .pos{color:var(--bad)}.neg{color:var(--ok)}.x{text-decoration:line-through;opacity:.5}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:10px 20px;font-weight:700;cursor:pointer;min-height:50px}
@@ -169,6 +169,18 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     return 0;
   }
 
+  /* Reste par caissier à partir des lignes (triées par date) d'un relevé. */
+  function cashSplit(lines) {
+    const MAIN = 'Compte principal', GEN = 'Non réparti', deb = [], own = {}; let gen = 0;
+    lines.forEach(l => { if (l.x) return;
+      if (l.e > 0) deb.push({ m: l.e, b: l.kind === 'dep' ? (l.c || MAIN) : (l.c || GEN) });
+      else if (l.e < 0) { if ((l.k === 'p' || l.k === 'r') && l.c) own[l.c] = (own[l.c] || 0) - l.e; else gen -= l.e; } });
+    for (const k in own) { let r = own[k]; deb.forEach(d => { if (r <= 0 || d.b !== k) return; const u = Math.min(r, d.m); d.m -= u; r -= u; }); gen += r; }
+    deb.forEach(d => { if (gen <= 0) return; const u = Math.min(gen, d.m); d.m -= u; gen -= u; });
+    const byCash = {}; deb.forEach(d => { if (d.m > 0) byCash[d.b] = (byCash[d.b] || 0) + d.m; });
+    return byCash;
+  }
+
   /* Relevé complet d'un agent : solde courant, retard, ancienneté de la dette. */
   function calcAgent(agent, deps, pays, now) {
     const from = agent.openT || 0;
@@ -199,13 +211,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     });
     /* Reste par caissier : un paiement attribué à un caissier solde d'abord ses dépôts ;
        les paiements non attribués soldent les lignes les plus anciennes, tous caissiers confondus. */
-    const MAIN = 'Compte principal', GEN = 'Non réparti', deb = [], own = {}; let gen = 0;
-    lines.forEach(l => { if (l.x) return;
-      if (l.e > 0) deb.push({ m: l.e, b: l.kind === 'dep' ? (l.c || MAIN) : (l.c || GEN) });
-      else if (l.e < 0) { if ((l.k === 'p' || l.k === 'r') && l.c) own[l.c] = (own[l.c] || 0) - l.e; else gen -= l.e; } });
-    for (const k in own) { let r = own[k]; deb.forEach(d => { if (r <= 0 || d.b !== k) return; const u = Math.min(r, d.m); d.m -= u; r -= u; }); gen += r; }
-    deb.forEach(d => { if (gen <= 0) return; const u = Math.min(gen, d.m); d.m -= u; gen -= u; });
-    const byCash = {}; deb.forEach(d => { if (d.m > 0) byCash[d.b] = (byCash[d.b] || 0) + d.m; });
+    const byCash = cashSplit(lines);
     const lim = +agent.lim || 0, days = +agent.days || 3;
     const since = bal > 0 ? Math.floor((now - (lastPay || oldest || now)) / DAY) : 0;
     return {
@@ -411,7 +417,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     return out;
   }
 
-  const api = { DAY, parseAmt, dayKey, monthKey, flat, effect, calcAgent, commission, treasury, parseLine, parseTelegram, planImport, parseCsv, csvKind, parseHistory, parseProfit, eposName, eposKey, eposParts, suggest, reconcile, lev };
+  const api = { DAY, parseAmt, dayKey, monthKey, flat, effect, calcAgent, cashSplit, commission, treasury, parseLine, parseTelegram, planImport, parseCsv, csvKind, parseHistory, parseProfit, eposName, eposKey, eposParts, suggest, reconcile, lev };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -744,6 +750,14 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     const m0 = range('mois'), byC = {};
     S.D.filter(d => d.a === id && inR(d, m0)).forEach(d => { const k = d.c || 'Compte principal'; byC[k] = (byC[k] || 0) + d.m; });
     const lines = c.lines.slice().reverse().slice(0, 60);
+    /* solde du caissier après chaque ligne affichée */
+    const hasCash = !!(a.cash && a.cash.length), cBal = {};
+    if (can('det') && hasCash) lines.forEach(l => { if (l.x || l.kind === 'open') return; const k = l.c || (l.kind === 'dep' ? MAIN : ''); if (!k) return;
+      const i = c.lines.indexOf(l); cBal[l.id] = { k: k, v: C.cashSplit(c.lines.slice(0, i + 1))[k] || 0 }; });
+    const who = l => l.kind === 'dep' ? 'Dépôt' + (l.c ? ' · ' + l.c : hasCash && !a.nm ? ' · ' + mainName(a) : '')
+      : l.k === 'p' ? 'Paiement · ' + (l.c ? 'payé par ' + l.c : hasCash ? 'payé par ' + a.n + ' (tout l’agent)' : 'payé par ' + a.n)
+      : KIND[l.k || l.kind] + (l.c ? ' · ' + l.c : '');
+    const sgn = l => { const e = l.kind === 'open' ? l.m : C.effect(Object.assign({}, l, { x: 0 })); return e >= 0 ? '+' : '−'; };
     sheet(a.n,
       h('section', { class: 'card' }, h('h2', null, c.debt < 0 ? 'Je lui dois' : 'Reste à payer', h('span', { class: 'pill ' + (c.debt < 0 ? 'owe' : s) }, c.debt < 0 ? 'À payer à l’agent' : c.over ? 'Limite dépassée' : cOverList(a).length ? 'Caissier hors limite' : c.late ? 'Retard ' + c.since + ' j' : 'En règle')),
         h('div', { class: 'big' + (c.debt < 0 ? ' owe' : '') }, fmt(Math.abs(c.debt))),
@@ -767,9 +781,10 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
           h('p', { class: 'hint', style: 'margin-top:8px' }, 'Touchez un caissier pour saisir son dépôt. Un paiement saisi pour un caissier solde d’abord ses dépôts. Un paiement pour tout l’agent solde les dépôts les plus anciens.')); })(),
       card('Relevé', lines.length ? h('div', { class: 'rows' }, lines.map(l => {
         const okCancel = l.kind !== 'open' && !l.x && (owner() || (can('ann') && l.kind === 'dep' && l.by === 's' && !verified(l)));
-        return h('div', { class: 'row' + (l.x ? ' x' : '') }, h('div', { class: 'g' }, h('b', null, (l.kind === 'dep' ? 'Dépôt' + (l.c ? ' · ' + l.c : '') : KIND[l.k || l.kind])),
-          h('small', null, fDT(l.t) + (l.kind === 'dep' && !l.x && !verified(l) ? ' · à vérifier' : '') + (l.n ? ' · ' + l.n : '') + (l.x ? ' · annulé' : ''))),
-          h('div', { class: 'v ' + (l.e > 0 ? 'pos' : l.e < 0 ? 'neg' : '') }, (l.e >= 0 ? '+' : '−') + num(Math.abs(l.kind === 'open' ? l.m : l.m)), h('small', null, 'reste ' + num(l.bal))),
+        return h('div', { class: 'row' + (l.x ? ' x' : '') }, h('div', { class: 'g' }, h('b', null, who(l)),
+          h('small', null, fDT(l.t) + (l.kind === 'dep' && !l.x && !verified(l) ? ' · à vérifier' : '') + (l.col ? ' · encaissé par ' + l.col : '') + (l.n ? ' · ' + l.n : '') + (l.x ? ' · annulé' : '')),
+          cBal[l.id] ? h('small', { class: 'cb' }, 'solde ' + cName(a, cBal[l.id].k) + ' : ' + num(cBal[l.id].v)) : null),
+          h('div', { class: 'v ' + (l.e > 0 ? 'pos' : l.e < 0 ? 'neg' : '') }, sgn(l) + num(Math.abs(l.m)), h('small', null, l.bal < 0 ? 'je dois ' + num(-l.bal) : 'reste ' + num(l.bal))),
           okCancel ? h('button', { class: 'btn s d', onclick: () => ask('Annuler cette ligne de ' + fmt(l.m) + ' ? Elle reste visible, barrée, dans le relevé.', 'Annuler la ligne', () => cancelOp(l), back) }, 'Annuler') : null);
       })) : h('p', { class: 'hint' }, 'Aucune opération.')));
     if (refresh) $('#sh').scrollTop = st;
@@ -915,7 +930,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     }
     function text(d) {
       return ['Relevé ' + a.n, 'Du ' + fD(d.from) + ' au ' + fD(Date.now()), 'Reste au début : ' + fmt(d.start)]
-        .concat(d.ls.map(l => fD(l.t) + ' ' + (l.kind === 'dep' ? 'Dépôt' + (l.c ? ' ' + l.c : '') : KIND[l.k]) + ' ' + (l.e > 0 ? '+' : '−') + num(Math.abs(l.m))))
+        .concat(d.ls.map(l => fD(l.t) + ' ' + (l.kind === 'dep' ? 'Dépôt' + (l.c ? ' ' + l.c : '') : KIND[l.k] + (l.c ? ' ' + l.c : '')) + ' ' + (l.e > 0 ? '+' : '−') + num(Math.abs(l.m))))
         .concat(['Total dépôts : ' + fmt(d.dep), 'Total versé : ' + fmt(d.paid)]).concat(Object.keys(a.c.byCash).length > 1 || (a.cash && a.cash.length) ? Object.keys(a.c.byCash).sort((x, y) => a.c.byCash[y] - a.c.byCash[x]).map(k => k + ' rst ' + num(a.c.byCash[k])) : []).concat([a.c.debt < 0 ? 'JE VOUS DOIS : ' + fmt(-a.c.debt) : 'RESTE : ' + fmt(a.c.debt)]).join('\n');
     }
     function draw() {
