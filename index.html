@@ -646,7 +646,7 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
     const plan = owner() ? regroupPlan() : [], nOff = S.A.filter(a => a.off).length;
     return frag(h('div', { class: 'acts' }, h('input', { class: 'in', id: 'q', type: 'search', placeholder: 'Chercher un agent ou un caissier', value: S.q, style: 'flex:1', oninput: e => { S.q = e.target.value; render(); } }),
       owner() ? h('button', { class: 'btn', onclick: () => sheetAgentEdit() }, 'Nouvel agent') : null),
-      plan.length ? h('section', { class: 'card' }, h('h2', null, 'Comptes à regrouper'), h('p', { class: 'hint' }, plan.length + ' comptes sont enregistrés comme agents séparés alors qu’ils appartiennent à ' + Array.from(new Set(plan.map(m => m.to))).join(', ') + ' d’après votre liste.'), h('button', { class: 'btn p', onclick: sheetRegroup }, 'Voir et regrouper')) : null,
+      plan.length ? h('section', { class: 'card' }, h('h2', null, 'Comptes à regrouper'), h('p', { class: 'hint' }, plan.length + ' compte(s) ne sont pas rangés comme dans votre liste : ils appartiennent à ' + Array.from(new Set(plan.map(m => m.to))).join(', ') + '.'), h('button', { class: 'btn p', onclick: sheetRegroup }, 'Voir et regrouper')) : null,
       owner() && nOff ? h('div', { class: 'chips' }, h('button', { class: 'chip', 'aria-pressed': String(!!S.showOff), onclick: () => { S.showOff = !S.showOff; render(); } }, (S.showOff ? 'Masquer' : 'Afficher') + ' les ' + nOff + ' fiches désactivées')) : null,
       h('section', { class: 'card', id: 'agList' }, list.length ? h('div', { class: 'rows' }, list.filter(a => owner() || !a.off).map(a => rowAgent(a, null, a.off ? 'Désactivé' : a.c.over ? 'Limite dépassée' : a.c.late ? 'Retard ' + a.c.since + ' j' : null))) : h('p', { class: 'empty' }, S.A.length ? 'Aucun agent ne correspond.' : 'Aucun agent enregistré.')));
   }
@@ -1242,7 +1242,9 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
   /* ---------- Regrouper des agents séparés sous un agent principal ---------- */
   function regroupPlan() {
     const plan = [];
-    S.A.forEach(a => { if (a.off) return; const hnt = HINTS[nk(a.n)]; if (!hnt || nk(a.n) === nk(hnt[0])) return; plan.push({ src: a, to: hnt[0], c: hnt[1] }); });
+    const byCash = {}; for (const k in HINTS) if (HINTS[k][1]) byCash[nk(HINTS[k][1])] = HINTS[k];
+    S.A.forEach(a => { if (a.off) return; const hnt = HINTS[nk(a.n)]; if (hnt && nk(a.n) !== nk(hnt[0])) return plan.push({ src: a, to: hnt[0], c: hnt[1] });
+      (a.cash || []).forEach(c => { const hc = byCash[nk(c)]; if (hc && nk(hc[0]) !== nk(a.n)) plan.push({ src: a, to: hc[0], c: c, cashOnly: true }); }); });
     return plan;
   }
   function applyRegroup(plan) {
@@ -1252,6 +1254,13 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
       let id = mv.toId || Object.keys(docs).find(i => !docs[i].off && nk(docs[i].n) === nk(mv.to)) || (S.A.find(a => !a.off && a.id !== mv.src.id && nk(a.n) === nk(mv.to)) || {}).id, fresh = false;
       if (!id) { id = uid(); docs[id] = blank(mv.to); fresh = true; }
       if (!docs[id]) { docs[id] = Object.assign({}, S.agents[id]); }
+      if (mv.cashOnly) { /* un caissier change d'agent : ses dépôts suivent, les paiements restent sur l'ancien agent */
+        const sd = docs[mv.src.id] = docs[mv.src.id] || Object.assign({}, S.agents[mv.src.id]), dd = docs[id];
+        sd.cash = (sd.cash || []).filter(x => nk(x) !== nk(mv.c)); sd.ep = Object.assign({}, sd.ep); dd.ep = Object.assign({}, dd.ep); dd.cash = (dd.cash || []).slice();
+        if (!dd.cash.some(x => nk(x) === nk(mv.c))) dd.cash.push(mv.c);
+        for (const k in sd.ep) if (nk(sd.ep[k]) === nk(mv.c)) { dd.ep[k] = mv.c; delete sd.ep[k]; }
+        S.D.forEach(x => { if (x.a === mv.src.id && nk(x.c) === nk(mv.c)) (dep[x.day] = dep[x.day] || {})[x.id] = { a: id }; });
+        return; }
       const d = docs[id], src = S.agents[mv.src.id]; d.ep = Object.assign({}, d.ep); d.cash = (d.cash || []).slice();
       let c = mv.c; if (c) { c = d.cash.find(x => nk(x) === nk(c)) || c; if (!d.cash.includes(c)) d.cash.push(c); }
       for (const k in (src.ep || {})) d.ep[k] = c;
@@ -1269,8 +1278,8 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
   function sheetRegroup() {
     S.sheetAgent = null; const plan = regroupPlan();
     sheet('Regrouper selon votre liste', h('p', { class: 'hint' }, 'Chaque compte ci-dessous devient un caissier de son agent principal. Ses dépôts, ses paiements et sa dette passent sur l’agent principal ; l’ancienne fiche est désactivée. Rien n’est supprimé.'),
-      h('section', { class: 'card' }, h('div', { class: 'rows' }, plan.map(mv => h('div', { class: 'row' }, h('div', { class: 'g' }, h('b', null, mv.src.n), h('small', null, 'devient ' + (mv.c ? 'le caissier ' + mv.c + ' de ' + mv.to : 'le compte principal de ' + mv.to))), h('div', { class: 'v' }, fmt(mv.src.c.debt)))))),
-      h('div', { class: 'acts' }, h('button', { class: 'btn p', onclick: () => { applyRegroup(plan); close(); } }, 'Regrouper ' + plan.length + ' comptes'), h('button', { class: 'btn', onclick: close }, 'Annuler')));
+      h('section', { class: 'card' }, h('div', { class: 'rows' }, plan.map(mv => h('div', { class: 'row' }, mv.cashOnly ? [h('div', { class: 'g' }, h('b', null, mv.c), h('small', null, 'caissier de ' + mv.src.n + ', passe à ' + mv.to + ' avec ses dépôts')), h('div', { class: 'v' }, fmt(sum(S.D.filter(x => !x.x && x.a === mv.src.id && nk(x.c) === nk(mv.c)))))] : [h('div', { class: 'g' }, h('b', null, mv.src.n), h('small', null, 'devient ' + (mv.c ? 'le caissier ' + mv.c + ' de ' + mv.to : 'le compte principal de ' + mv.to))), h('div', { class: 'v' }, fmt(mv.src.c.debt))])))),
+      h('div', { class: 'acts' }, h('button', { class: 'btn p', onclick: () => { applyRegroup(plan); close(); } }, 'Regrouper ' + plan.length + ' compte(s)'), h('button', { class: 'btn', onclick: close }, 'Annuler')));
   }
 
   /* ---------- Import du site management ---------- */
@@ -1289,7 +1298,7 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
   }
   /* Répartition des comptes du site donnée par l'administrateur : [agent, caissier ou '' pour le compte principal]. */
   const HINTS = { samcash: ['Sam', ''], maricane: ['Sam', 'Maricane'], milano06: ['Sam', 'Milano'], zrcash: ['Sam', 'ZR'], madjujservice: ['Sam', 'Madjuj'], kadirocach: ['Sam', 'Kadiro'],
-    foufoucach: ['Sam', 'Foufou'], hohocach: ['Sam', 'Hoho'], kakoucach: ['Sam', 'Kakou'], boss06: ['Sam', 'Boss06'], bddkaci: ['Salim', 'bddkaci'], youyoucash: ['Salim', 'youyoucash'],
+    foufoucach: ['Sam', 'Foufou'], hohocach: ['Sam', 'Hoho'], kakoucach: ['Sam', 'Kakou'], boss06: ['Salim', 'Boss06'], bddkaci: ['Salim', 'bddkaci'], youyoucash: ['Salim', 'youyoucash'],
     abdelhafidcash: ['Abdelhafid', ''], moubet: ['Abdelhafid', 'Moubet'] };
   const nk = x => C.eposKey(x);
   /* Associe chaque compte du site (EPOS) à un agent ou à un caissier. Retenu pour les fois suivantes. */
