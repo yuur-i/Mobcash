@@ -68,7 +68,7 @@ button.row{background:none;border:0;border-top:1px solid var(--line);width:100%;
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
 label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:11px 12px;font-size:16px;color:var(--ink);width:100%;min-width:0}
 .amt{font-family:var(--f-n);font-size:26px!important;font-weight:600}
-.form{display:flex;flex-direction:column;gap:12px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form{display:flex;flex-direction:column;gap:12px}.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:none;appearance:none;display:block;max-width:100%;min-height:48px}
 .hint{font-size:13px;color:var(--mute)}.hint.bad{color:var(--bad)}.hint.ok{color:var(--ok)}
 #ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:5}
 #ov.on{display:flex}
@@ -722,8 +722,7 @@ label.f input,label.f select,label.f textarea,.in{border:1px solid var(--line);b
         h('p', { class: 'hint', id: 'oPrev' }),
         st.kind === 'p' ? F('Encaissé par (laisser vide si c’est vous)', h('input', { id: 'oCol', value: keepCol, autocomplete: 'off', list: 'colList', placeholder: 'Moi' })) : null,
         st.kind === 'p' ? h('datalist', { id: 'colList' }, Array.from(new Set(S.P.filter(x => x.col).map(x => x.col))).map(n => h('option', { value: n }))) : null,
-        st.kind === 'dep' ? h('div', { class: 'acts' }, h('input', { class: 'in', id: 'oPaste', placeholder: 'Coller le message Telegram, ex. 5m zr', style: 'flex:1', autocomplete: 'off' }), h('button', { class: 'btn', onclick: paste }, 'Remplir')) : null,
-        h('div', { class: 'two' }, F('Date et heure', inp('oT', keepT || t0, { type: 'datetime-local' })), F('Note', inp('oNote', keepNote))),
+        F('Date et heure', inp('oT', keepT || t0, { type: 'datetime-local' })), F('Note', inp('oNote', keepNote)),
         h('button', { class: 'btn p', id: 'oSave', onclick: save }, 'Enregistrer'));
       prev();
     }
