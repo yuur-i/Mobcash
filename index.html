@@ -409,7 +409,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     return out;
   }
 
-  const api = { DAY, parseAmt, dayKey, monthKey, flat, effect, calcAgent, commission, treasury, parseLine, parseTelegram, planImport, parseCsv, csvKind, parseHistory, parseProfit, eposName, eposKey, eposParts, suggest, reconcile };
+  const api = { DAY, parseAmt, dayKey, monthKey, flat, effect, calcAgent, commission, treasury, parseLine, parseTelegram, planImport, parseCsv, csvKind, parseHistory, parseProfit, eposName, eposKey, eposParts, suggest, reconcile, lev };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -683,13 +683,14 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     const list = S.A.filter(a => (S.showOff || !a.off) && FL[f](a) && (!q || (a.n + ' ' + (a.city || '') + ' ' + (a.cash || []).join(' ')).toLowerCase().includes(q)));
     const owing = act.filter(a => a.c.debt > 0), debt = sum(owing, a => a.c.debt), top = owing.slice(0, 4), rest = debt - sum(top, a => a.c.debt);
     const plan = owner() ? regroupPlan() : [], nOff = S.A.filter(a => a.off).length, pend = owner() ? pending().length : 0;
-    const cnt = k => act.filter(FL[k]).length;
+    const cnt = k => act.filter(FL[k]).length, dups = owner() ? dupPlan().length : 0;
     return frag(
       det ? h('section', { class: 'total' }, h('small', null, 'Dû par ' + owing.length + ' agent(s)'), h('div', { class: 'big' }, num(debt), h('i', null, ' DA')),
         debt > 0 ? h('div', { class: 'split', role: 'img', 'aria-label': 'Répartition de la dette entre les agents' }, top.map(a => h('span', { class: state(a), style: 'flex:' + Math.max(1, Math.round(a.c.debt / debt * 100)) })), rest > 0 ? h('span', { style: 'flex:' + Math.max(1, Math.round(rest / debt * 100)) }) : null) : null,
         debt > 0 ? h('p', { class: 'hint' }, top.slice(0, 3).map(a => a.n + ' ' + Math.round(a.c.debt / debt * 100) + ' %').join(' · ')) : null) : null,
       pend ? h('button', { class: 'notice', onclick: sheetPending }, h('b', null, pend + ' dépôt(s) à valider'), h('span', null, 'Voir ›')) : null,
       plan.length ? h('section', { class: 'card' }, h('h2', null, 'Comptes à regrouper'), h('p', { class: 'hint' }, plan.length + ' compte(s) ne sont pas rangés comme dans votre liste : ils appartiennent à ' + Array.from(new Set(plan.map(m => m.to))).join(', ') + '.'), h('button', { class: 'btn p', style: 'margin-top:8px', onclick: sheetRegroup }, 'Voir et regrouper')) : null,
+      dups ? h('button', { class: 'notice', onclick: sheetDup }, h('b', null, dups + ' doublon(s) de caissiers'), h('span', null, 'Nettoyer ›')) : null,
       det ? h('div', { class: 'chips' }, [['all', 'Tous ' + act.length], ['bad', 'Dépassé ' + cnt('bad')], ['late', 'Retard ' + cnt('late')], ['due', 'À encaisser ' + cnt('due')]].map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(f === k), onclick: () => { S.f = k; render(); } }, l))) : null,
       S.A.length > 8 ? h('input', { class: 'in', id: 'q', type: 'search', 'aria-label': 'Chercher un agent ou un caissier', placeholder: 'Chercher un agent ou un caissier', value: S.q, oninput: e => { S.q = e.target.value; render(); } }) : null,
       h('section', { class: 'tiles', id: 'agList' }, list.length ? list.map(tile) : h('p', { class: 'empty' }, 'Aucun agent dans cette vue.')),
@@ -734,9 +735,13 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
         owner() ? h('button', { class: 'btn p', onclick: () => sheetOp('p', id) }, 'Paiement reçu') : null,
         can('rel') ? h('button', { class: 'btn', onclick: () => sheetStatement(id) }, 'Relevé') : null,
         owner() ? h('button', { class: 'btn', onclick: () => sheetAgentEdit(id) }, 'Modifier') : null),
-      (() => { const keys = Array.from(new Set(Object.keys(c.byCash).concat(Object.keys(byC)))).sort((x, y) => (c.byCash[y] || 0) - (c.byCash[x] || 0));
-        return keys.length && ((a.cash && a.cash.length) || keys.length > 1) ? card('Reste à payer par caissier', h('div', { class: 'rows' }, keys.map(k => h('div', { class: 'row' }, h('span', { class: 'stripe ' + (c.byCash[k] ? 'warn' : 'ok') }), h('div', { class: 'g' }, h('b', null, k), h('small', null, 'dépôts du mois ' + num(byC[k] || 0))), h('div', { class: 'v' }, fmt(c.byCash[k] || 0))))),
-          h('p', { class: 'hint' }, 'Un paiement saisi pour un caissier solde d’abord ses dépôts. Un paiement pour tout l’agent solde les dépôts les plus anciens.')) : null; })(),
+      (() => { const fixed = k => k === 'Compte principal' || k === 'Non réparti', mine = a.cash || [];
+        const keys = Array.from(new Set(mine.concat(Object.keys(c.byCash)).concat(Object.keys(byC)))).sort((x, y) => (c.byCash[y] || 0) - (c.byCash[x] || 0) || (fixed(x) ? 1 : 0) - (fixed(y) ? 1 : 0));
+        if (!keys.length && !owner()) return null;
+        return card('Caissiers et reste à payer (' + mine.length + ')', keys.length ? h('div', { class: 'rows' }, keys.map(k => h('div', { class: 'row' }, h('span', { class: 'stripe ' + (c.byCash[k] ? 'warn' : 'ok') }), h('div', { class: 'g' }, h('b', null, k), h('small', null, fixed(k) ? (k === 'Non réparti' ? 'solde de départ ou correction' : 'dépôts sans caissier') : 'dépôts du mois ' + num(byC[k] || 0))), h('div', { class: 'v' }, fmt(c.byCash[k] || 0)),
+            owner() && !fixed(k) && mine.includes(k) ? h('button', { class: 'btn s', 'aria-label': 'Modifier le caissier ' + k, onclick: () => sheetCashier(id, k) }, 'Modifier') : null))) : h('p', { class: 'hint' }, 'Aucun caissier pour cet agent.'),
+          owner() ? h('button', { class: 'btn', style: 'margin-top:10px', onclick: () => sheetCashierAdd(id) }, 'Ajouter un caissier') : null,
+          h('p', { class: 'hint', style: 'margin-top:8px' }, 'Un paiement saisi pour un caissier solde d’abord ses dépôts. Un paiement pour tout l’agent solde les dépôts les plus anciens.')); })(),
       card('Relevé', lines.length ? h('div', { class: 'rows' }, lines.map(l => {
         const okCancel = l.kind !== 'open' && !l.x && (owner() || (can('ann') && l.kind === 'dep' && l.by === 's' && !verified(l)));
         return h('div', { class: 'row' + (l.x ? ' x' : '') }, h('div', { class: 'g' }, h('b', null, (l.kind === 'dep' ? 'Dépôt' + (l.c ? ' · ' + l.c : '') : KIND[l.k || l.kind])),
@@ -826,10 +831,14 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     S.sheetAgent = null;
     const a = id ? S.agents[id] : { lim: S.cfg.defLim || 500000, days: S.cfg.defDays || 3, rd: 5, rw: 2, mine: 20, mode: 'deduct' };
     const sel = (i, v, opts) => h('select', { id: i }, opts.map(([k, l]) => h('option', { value: k, selected: String(v == null ? '' : v) === String(k) }, l)));
+    const picks = new Set(), pool = [];
+    S.A.forEach(x => { if (x.off || x.id === id) return; if (!(x.cash && x.cash.length)) pool.push({ k: 'a:' + x.id, l: x.n, src: x }); else x.cash.forEach(c => pool.push({ k: 'c:' + x.id + ':' + c, l: c + ' (' + x.n + ')', src: x, c: c })); });
     sheet(id ? 'Modifier ' + a.n : 'Nouvel agent', h('div', { class: 'form' },
       F('Nom de l’agent', inp('aN', a.n)),
       h('div', { class: 'two' }, F('Ville', inp('aCity', a.city)), F('Téléphone', inp('aTel', a.tel, { inputmode: 'tel' }))),
-      F('Caissiers (séparés par des virgules)', inp('aCash', (a.cash || []).join(', '), { placeholder: 'zr, Majid, Milano' })),
+      F('Caissiers : tapez les noms, séparés par des virgules', inp('aCash', (a.cash || []).join(', '), { placeholder: 'zr, Majid, Milano' })),
+      pool.length ? h('div', { class: 'form' }, h('span', { class: 'lbl' }, 'Ou choisissez parmi les comptes existants. Ils seront rattachés à cet agent avec leurs dépôts.'),
+        h('div', { class: 'chips' }, pool.map(pk => h('button', { class: 'chip', 'aria-pressed': 'false', onclick: e => { const on = !picks.has(pk.k); if (on) picks.add(pk.k); else picks.delete(pk.k); e.currentTarget.setAttribute('aria-pressed', String(on)); } }, pk.l)))) : null,
       h('div', { class: 'two' }, F('Limite de dette', inp('aLim', a.lim, { inputmode: 'text' })), F('Alerte sans paiement (jours)', inp('aDays', a.days, { type: 'number', min: 1 }))),
       h('div', { class: 'two' }, F('Jour de règlement', sel('aJour', a.jour, [['', 'Aucun']].concat(JOURS.map((j, i) => [i, j])))), F('Dépassement de limite', sel('aOvr', a.ovr ? 1 : 0, [[0, 'Bloqué'], [1, 'Autorisé']]))),
       h('h3', null, 'Commission mensuelle'),
@@ -853,8 +862,10 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
         delete doc.id; delete doc.c;
         const nid = id || uid();
         write(() => store.put('agents', nid, doc), 'Agent enregistré');
+        const moves = pool.filter(pk => picks.has(pk.k)).map(pk => pk.c ? { src: pk.src, toId: nid, to: '', c: pk.c, cashOnly: true, manual: true } : { src: pk.src, toId: nid, to: '', c: pk.src.n, manual: true });
+        if (moves.length) chain.then(() => { derive(); applyRegroup(moves); });
         const to = id ? val('aTo') : '';
-        if (to) { chain.then(() => { derive(); applyRegroup([{ src: S.A.find(x => x.id === id), toId: to, to: '', c: n }]); }); return close(); }
+        if (to) { chain.then(() => { derive(); applyRegroup([{ src: S.A.find(x => x.id === id), toId: to, to: '', c: n, manual: true }]); }); return close(); }
         id ? sheetAgent(id) : close();
       } }, 'Enregistrer')));
   }
@@ -1292,13 +1303,14 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
   /* ---------- Regrouper des agents séparés sous un agent principal ---------- */
   function regroupPlan() {
     const plan = [];
-    const byCash = {}; for (const k in HINTS) if (HINTS[k][1]) byCash[nk(HINTS[k][1])] = HINTS[k];
-    S.A.forEach(a => { if (a.off) return; const hnt = HINTS[nk(a.n)]; if (hnt && nk(a.n) !== nk(hnt[0])) return plan.push({ src: a, to: hnt[0], c: hnt[1] });
-      (a.cash || []).forEach(c => { const hc = byCash[nk(c)]; if (hc && nk(hc[0]) !== nk(a.n)) plan.push({ src: a, to: hc[0], c: c, cashOnly: true }); }); });
+    const nh = S.cfg.nh || {}, byCash = {}; for (const k in HINTS) if (HINTS[k][1]) byCash[nk(HINTS[k][1])] = HINTS[k];
+    S.A.forEach(a => { if (a.off) return; const hnt = !nh[nk(a.n)] && HINTS[nk(a.n)]; if (hnt && nk(a.n) !== nk(hnt[0])) return plan.push({ src: a, to: hnt[0], c: hnt[1] });
+      (a.cash || []).forEach(c => { const hc = !nh[nk(c)] && byCash[nk(c)]; if (hc && nk(hc[0]) !== nk(a.n)) plan.push({ src: a, to: hc[0], c: c, cashOnly: true }); }); });
     return plan;
   }
   function applyRegroup(plan) {
-    const docs = {}, dep = {}, pay = {}, now = Date.now();
+    const docs = {}, dep = {}, pay = {}, now = Date.now(), nh = {};
+    plan.forEach(mv => { if (mv.manual) { nh[nk(mv.c)] = 1; if (!mv.cashOnly) nh[nk(mv.src.n)] = 1; } });
     const blank = n => ({ n: n, city: '', cash: [], lim: S.cfg.defLim || 500000, days: S.cfg.defDays || 3, rd: 5, rw: 2, mine: 20, mode: 'deduct', ep: {} });
     plan.forEach(mv => {
       let id = mv.toId || Object.keys(docs).find(i => !docs[i].off && nk(docs[i].n) === nk(mv.to)) || (S.A.find(a => !a.off && a.id !== mv.src.id && nk(a.n) === nk(mv.to)) || {}).id, fresh = false;
@@ -1307,9 +1319,11 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
       if (mv.cashOnly) { /* un caissier change d'agent : ses dépôts suivent, les paiements restent sur l'ancien agent */
         const sd = docs[mv.src.id] = docs[mv.src.id] || Object.assign({}, S.agents[mv.src.id]), dd = docs[id];
         sd.cash = (sd.cash || []).filter(x => nk(x) !== nk(mv.c)); sd.ep = Object.assign({}, sd.ep); dd.ep = Object.assign({}, dd.ep); dd.cash = (dd.cash || []).slice();
-        if (!dd.cash.some(x => nk(x) === nk(mv.c))) dd.cash.push(mv.c);
-        for (const k in sd.ep) if (nk(sd.ep[k]) === nk(mv.c)) { dd.ep[k] = mv.c; delete sd.ep[k]; }
-        S.D.forEach(x => { if (x.a === mv.src.id && nk(x.c) === nk(mv.c)) (dep[x.day] = dep[x.day] || {})[x.id] = { a: id }; });
+        const nm = mv.as || dd.cash.find(x => nk(x) === nk(mv.c)) || mv.c;
+        if (!dd.cash.includes(nm)) dd.cash.push(nm);
+        for (const k in sd.ep) if (nk(sd.ep[k]) === nk(mv.c)) { dd.ep[k] = nm; delete sd.ep[k]; }
+        S.D.forEach(x => { if (x.a === mv.src.id && nk(x.c) === nk(mv.c)) (dep[x.day] = dep[x.day] || {})[x.id] = { a: id, c: nm }; });
+        S.P.forEach(x => { if (x.a === mv.src.id && x.k === 'p' && x.c && nk(x.c) === nk(mv.c)) (pay[x.day] = pay[x.day] || {})[x.id] = { a: id, c: nm }; });
         return; }
       const d = docs[id], src = S.agents[mv.src.id]; d.ep = Object.assign({}, d.ep); d.cash = (d.cash || []).slice();
       let c = mv.c; if (c) { c = d.cash.find(x => nk(x) === nk(c)) || c; if (!d.cash.includes(c)) d.cash.push(c); }
@@ -1323,6 +1337,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     Object.keys(docs).forEach(id => write(() => store.put('agents', id, docs[id])));
     Object.keys(dep).forEach(d => merge('dep', d, { o: dep[d] }));
     Object.keys(pay).forEach(d => merge('pay', d, { o: pay[d] }));
+    if (Object.keys(nh).length) merge('own', 'cfg', { nh: nh });
     write(() => Promise.resolve(), plan.length + ' compte(s) regroupé(s)');
   }
   function sheetRegroup() {
@@ -1330,6 +1345,95 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     sheet('Regrouper selon votre liste', h('p', { class: 'hint' }, 'Chaque compte ci-dessous devient un caissier de son agent principal. Ses dépôts, ses paiements et sa dette passent sur l’agent principal ; l’ancienne fiche est désactivée. Rien n’est supprimé.'),
       h('section', { class: 'card' }, h('div', { class: 'rows' }, plan.map(mv => h('div', { class: 'row' }, mv.cashOnly ? [h('div', { class: 'g' }, h('b', null, mv.c), h('small', null, 'caissier de ' + mv.src.n + ', passe à ' + mv.to + ' avec ses dépôts')), h('div', { class: 'v' }, fmt(sum(S.D.filter(x => !x.x && x.a === mv.src.id && nk(x.c) === nk(mv.c)))))] : [h('div', { class: 'g' }, h('b', null, mv.src.n), h('small', null, 'devient ' + (mv.c ? 'le caissier ' + mv.c + ' de ' + mv.to : 'le compte principal de ' + mv.to))), h('div', { class: 'v' }, fmt(mv.src.c.debt))])))),
       h('div', { class: 'acts' }, h('button', { class: 'btn p', onclick: () => { applyRegroup(plan); close(); } }, 'Regrouper ' + plan.length + ' compte(s)'), h('button', { class: 'btn', onclick: close }, 'Annuler')));
+  }
+
+
+
+  /* ---------- Caissiers d'un agent : renommer, déplacer, retirer, ajouter ---------- */
+  function renameCash(id, from, to) {
+    const src = S.agents[id], doc = Object.assign({}, src), dep = {}, pay = {};
+    doc.cash = (doc.cash || []).map(x => x === from ? to : x).filter((x, i, arr) => x && arr.indexOf(x) === i);
+    doc.ep = Object.assign({}, doc.ep); for (const k in doc.ep) if (doc.ep[k] === from) doc.ep[k] = to;
+    S.D.forEach(x => { if (x.a === id && x.c === from) (dep[x.day] = dep[x.day] || {})[x.id] = { c: to }; });
+    S.P.forEach(x => { if (x.a === id && x.c === from) (pay[x.day] = pay[x.day] || {})[x.id] = { c: to }; });
+    write(() => store.put('agents', id, doc));
+    Object.keys(dep).forEach(d => merge('dep', d, { o: dep[d] })); Object.keys(pay).forEach(d => merge('pay', d, { o: pay[d] }));
+    write(() => Promise.resolve(), to ? 'Caissier renommé' : 'Caissier retiré');
+  }
+  function sheetCashier(id, name) {
+    S.sheetAgent = null; const a = S.A.find(x => x.id === id); if (!a) return close();
+    const back = () => sheetAgent(id), n = S.D.filter(d => !d.x && d.a === id && d.c === name).length, others = S.A.filter(x => !x.off && x.id !== id);
+    sheet('Caissier ' + name, h('p', { class: 'hint' }, 'Caissier de ' + a.n + ' · ' + n + ' dépôt(s) · reste ' + fmt(a.c.byCash[name] || 0)),
+      h('div', { class: 'form' }, F('Nom du caissier', inp('cN', name)),
+        h('button', { class: 'btn p', onclick: () => { const nn = val('cN'); if (!nn) return toast('Indiquez un nom.'); if (nn === name) return back();
+          if ((a.cash || []).some(x => x !== name && nk(x) === nk(nn))) return toast('Ce caissier existe déjà chez ' + a.n + '.'); renameCash(id, name, nn); back(); } }, 'Enregistrer le nom'),
+        others.length ? F('Déplacer vers un autre agent', h('select', { id: 'cTo' }, [h('option', { value: '' }, 'Garder chez ' + a.n)].concat(others.map(x => h('option', { value: x.id }, x.n))))) : null,
+        others.length ? h('button', { class: 'btn', onclick: () => { const to = val('cTo'); if (!to) return toast('Choisissez l’agent de destination.'); applyRegroup([{ src: a, toId: to, to: '', c: name, cashOnly: true, manual: true }]); back(); } }, 'Déplacer avec ses dépôts') : null,
+        h('button', { class: 'btn d', onclick: () => ask('Retirer « ' + name + ' » de ' + a.n + ' ?' + (n ? ' Ses ' + n + ' dépôt(s) restent dans la dette de ' + a.n + ', sans caissier.' : ''), 'Retirer le caissier', () => renameCash(id, name, ''), back) }, 'Retirer ce caissier'),
+        h('button', { class: 'btn', onclick: back }, 'Retour')));
+  }
+  function sheetCashierAdd(id) {
+    S.sheetAgent = null; const a = S.A.find(x => x.id === id); if (!a) return close();
+    const back = () => sheetAgent(id), picks = new Set(), pool = [];
+    S.A.forEach(x => { if (x.off || x.id === id) return; if (!(x.cash && x.cash.length)) pool.push({ k: 'a:' + x.id, l: x.n, src: x }); else x.cash.forEach(c => pool.push({ k: 'c:' + x.id + ':' + c, l: c + ' (' + x.n + ')', src: x, c: c })); });
+    sheet('Ajouter un caissier à ' + a.n, h('div', { class: 'form' }, F('Nouveau caissier : tapez son nom', inp('cNew', '', { placeholder: 'Nom du caissier' })),
+      pool.length ? h('span', { class: 'lbl' }, 'Ou choisissez des comptes existants. Ils seront rattachés à ' + a.n + ' avec leurs dépôts.') : null,
+      pool.length ? h('div', { class: 'chips' }, pool.map(pk => h('button', { class: 'chip', 'aria-pressed': 'false', onclick: e => { const on = !picks.has(pk.k); if (on) picks.add(pk.k); else picks.delete(pk.k); e.currentTarget.setAttribute('aria-pressed', String(on)); } }, pk.l))) : null,
+      h('button', { class: 'btn p', onclick: () => {
+        const nn = val('cNew'), moves = pool.filter(pk => picks.has(pk.k)).map(pk => pk.c ? { src: pk.src, toId: id, to: '', c: pk.c, cashOnly: true, manual: true } : { src: pk.src, toId: id, to: '', c: pk.src.n, manual: true });
+        if (!nn && !moves.length) return toast('Tapez un nom ou choisissez un compte.');
+        if (nn) { if ((a.cash || []).some(x => nk(x) === nk(nn))) return toast('Ce caissier existe déjà chez ' + a.n + '.');
+          const doc = Object.assign({}, S.agents[id]); doc.cash = (doc.cash || []).concat([nn]); write(() => store.put('agents', id, doc), 'Caissier ajouté'); }
+        if (moves.length) chain.then(() => { derive(); applyRegroup(moves); });
+        back();
+      } }, 'Ajouter'), h('button', { class: 'btn', onclick: back }, 'Retour')));
+  }
+
+  /* ---------- Doublons de caissiers ---------- */
+  const cKey = n => { const k = nk(n), hn = HINTS[k]; return hn && hn[1] ? nk(hn[1]) : k; };
+  function sameCash(x, y) { const a = cKey(x), b = cKey(y); if (!a || !b) return false; if (a === b) return true; const m = Math.min(a.length, b.length);
+    return (m >= 4 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) || (m >= 5 && C.lev(a, b) <= 1); }
+  function dupPlan() {
+    const act = S.A.filter(a => !a.off), plan = [], nh = S.cfg.nh || {};
+    const canon = {}; for (const k in HINTS) if (HINTS[k][1]) canon[nk(HINTS[k][1])] = HINTS[k][1];
+    act.forEach(a => { const seen = []; (a.cash || []).forEach(c => { const k = seen.find(x => sameCash(x, c)); if (!k) return seen.push(c);
+      const good = canon[cKey(c)], keep = [k, c].find(x => good && nk(x) === nk(good)) || (c.length > k.length ? c : k);
+      plan.push({ t: 'in', a: a, keep: keep, drop: keep === k ? c : k }); seen[seen.indexOf(k)] = keep; }); });
+    act.forEach(x => { if (x.cash && x.cash.length) return; const host = act.find(y => y.id !== x.id && (y.cash || []).some(c => sameCash(c, x.n))); if (host) plan.push({ t: 'agent', src: x, host: host, c: host.cash.find(c => sameCash(c, x.n)) }); });
+    const seen = [];
+    act.forEach(a => (a.cash || []).forEach(c => {
+      const o = seen.find(x => x.a.id !== a.id && sameCash(x.c, c)); if (!o) return seen.push({ a: a, c: c });
+      const hk = Object.keys(HINTS).find(k => HINTS[k][1] && nk(HINTS[k][1]) === cKey(c)), own = hk && !nh[cKey(c)] ? nk(HINTS[hk][0]) : '';
+      const vol = (ag, cn) => sum(S.D.filter(d => !d.x && d.a === ag.id && nk(d.c) === nk(cn)));
+      const keepO = own ? nk(o.a.n) === own || nk(a.n) !== own : vol(o.a, o.c) >= vol(a, c);
+      plan.push(keepO ? { t: 'two', from: a, c: c, to: o.a, as: o.c } : { t: 'two', from: o.a, c: o.c, to: a, as: c });
+    }));
+    return plan;
+  }
+  function sheetDup() {
+    S.sheetAgent = null; const plan = dupPlan();
+    if (!plan.length) return toast('Aucun doublon de caissier.');
+    const line = d => d.t === 'in' ? [d.a.n, '« ' + d.drop + ' » est fusionné dans « ' + d.keep + ' »'] : d.t === 'agent' ? [d.src.n, 'fiche séparée, fusionnée dans le caissier ' + d.c + ' de ' + d.host.n] : [d.c, 'présent chez ' + d.from.n + ' et ' + d.to.n + ' : gardé chez ' + d.to.n];
+    sheet('Doublons de caissiers', h('p', { class: 'hint' }, 'Le même caissier apparaît plusieurs fois. Le nettoyage garde une seule fiche et y réunit les dépôts. Rien n’est supprimé et la dette totale ne change pas.'),
+      h('section', { class: 'card' }, h('div', { class: 'rows' }, plan.map(d => { const l = line(d); return h('div', { class: 'row' }, h('div', { class: 'g' }, h('b', null, l[0]), h('small', null, l[1]))); }))),
+      h('div', { class: 'acts' }, h('button', { class: 'btn p', onclick: () => { cleanDup(0); close(); } }, 'Nettoyer ' + plan.length + ' doublon(s)'), h('button', { class: 'btn', onclick: close }, 'Annuler')));
+  }
+  /* Par passes : d'abord les fiches et caissiers en double entre agents, puis les noms en double dans un même agent. */
+  function cleanDup(round) {
+    derive(); const plan = dupPlan(); if (!plan.length || round > 6) return;
+    const moves = plan.filter(d => d.t !== 'in').map(d => d.t === 'agent' ? { src: d.src, toId: d.host.id, to: '', c: d.c } : { src: d.from, toId: d.to.id, to: '', c: d.c, as: d.as, cashOnly: true });
+    if (moves.length) { const used = {}, one = moves.filter(m => { const k = m.src.id + '>' + m.toId; if (used[m.src.id] && used[m.src.id] !== k) return false; used[m.src.id] = k; return true; }); applyRegroup(one); }
+    else {
+      const docs = {}, dep = {}, pay = {};
+      plan.forEach(d => { const id = d.a.id, doc = docs[id] = docs[id] || Object.assign({}, S.agents[id]);
+        doc.cash = (doc.cash || []).filter(x => x !== d.drop); doc.ep = Object.assign({}, doc.ep); for (const k in doc.ep) if (doc.ep[k] === d.drop) doc.ep[k] = d.keep;
+        S.D.forEach(x => { if (x.a === id && x.c === d.drop) (dep[x.day] = dep[x.day] || {})[x.id] = { c: d.keep }; });
+        S.P.forEach(x => { if (x.a === id && x.c === d.drop) (pay[x.day] = pay[x.day] || {})[x.id] = { c: d.keep }; }); });
+      Object.keys(docs).forEach(id => write(() => store.put('agents', id, docs[id])));
+      Object.keys(dep).forEach(d => merge('dep', d, { o: dep[d] })); Object.keys(pay).forEach(d => merge('pay', d, { o: pay[d] }));
+      write(() => Promise.resolve(), 'Doublons nettoyés');
+    }
+    chain.then(() => cleanDup(round + 1));
   }
 
   /* ---------- Import du site management ---------- */
@@ -1371,7 +1475,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     const act = S.A.filter(a => !a.off);
     sheet('Relier les comptes du site', h('p', { class: 'hint' }, unknown.length + ' compte(s) du site ne sont pas encore reliés. Vérifiez chaque proposition : ce choix est retenu pour les prochains imports.'),
       h('div', { class: 'form' }, unknown.map((u, i) => {
-        const hint = HINTS[nk(C.eposParts(u.n).short)], sg = C.suggest(u.n, act), pick = hint ? 'h' : sg ? sg.a + '|' + (sg.c ? 'c:' + sg.c : '') : 'new';
+        const hint = !(S.cfg.nh || {})[nk(C.eposParts(u.n).short)] && HINTS[nk(C.eposParts(u.n).short)], sg = C.suggest(u.n, act), pick = hint ? 'h' : sg ? sg.a + '|' + (sg.c ? 'c:' + sg.c : '') : 'new';
         const opts = (hint ? [['h', hint[0] + (hint[1] ? ' — caissier ' + hint[1] : ' — compte principal') + ' (votre liste)']] : []).concat([['new', 'Nouvel agent direct « ' + C.eposParts(u.n).short + ' »']]);
         act.forEach(a => { opts.push([a.id + '|', a.n + ' — compte principal']); (a.cash || []).forEach(c => opts.push([a.id + '|c:' + c, a.n + ' — caissier ' + c])); opts.push([a.id + '|+', a.n + ' — nouveau caissier']); });
         opts.push(['skip', 'Ignorer ce compte']);
