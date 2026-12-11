@@ -579,6 +579,9 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
   }
   const verified = d => d.imp || d.by === 'o' || S.V.has(d.id);
   const agentName = id => (S.agents[id] && S.agents[id].n) || 'Agent supprimé';
+  const MAIN = 'Compte principal';
+  const mainName = a => (a && a.mn) || MAIN;
+  const cName = (a, k) => k === MAIN ? mainName(a) : k;
   const cLim = (a, k) => +((a && a.cl && a.cl[k]) || 0);
   const cOver = (a, k) => { const l = cLim(a, k); return l > 0 && (a.c.byCash[k] || 0) > l; };
   const cOverList = a => a.off ? [] : (a.cash || []).filter(k => cOver(a, k));
@@ -704,8 +707,8 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
         const rowsC = []; act.forEach(a => { const names = Array.from(new Set((a.cash || []).concat(Object.keys(a.c.byCash))));
           names.forEach(k => { if ((k === 'Compte principal' || k === 'Non réparti') && !a.c.byCash[k]) return; if (!(a.cash && a.cash.length) && k === 'Compte principal') return; rowsC.push({ a: a, k: k, m: a.c.byCash[k] || 0 }); });
           if (!(a.cash && a.cash.length) && !a.c.byCash['Non réparti']) rowsC.push({ a: a, k: a.n, m: a.c.debt, solo: true }); });
-        const shown = rowsC.filter(r => !q || (r.k + ' ' + r.a.n).toLowerCase().includes(q)).sort((x, y) => y.m - x.m);
-        return h('section', { class: 'tiles', id: 'agList' }, shown.length ? shown.map(r => h('button', { class: 'tile', onclick: () => sheetAgent(r.a.id) }, h('b', null, r.k), h('small', { class: !r.solo && cOver(r.a, r.k) ? 'bad' : r.m > 0 ? 'warn' : '' }, r.solo ? 'agent direct' : !r.solo && cOver(r.a, r.k) ? 'limite ' + num(cLim(r.a, r.k)) + ' dépassée' : 'chez ' + r.a.n), h('span', { class: 'amt' }, num(r.m)))) : h('p', { class: 'empty' }, 'Aucun caissier.')); })()
+        const shown = rowsC.filter(r => !q || (r.k + ' ' + cName(r.a, r.k) + ' ' + r.a.n).toLowerCase().includes(q)).sort((x, y) => y.m - x.m);
+        return h('section', { class: 'tiles', id: 'agList' }, shown.length ? shown.map(r => h('button', { class: 'tile', onclick: () => sheetAgent(r.a.id) }, h('b', null, r.solo ? r.k : cName(r.a, r.k)), h('small', { class: !r.solo && cOver(r.a, r.k) ? 'bad' : r.m > 0 ? 'warn' : '' }, r.solo ? 'agent direct' : !r.solo && cOver(r.a, r.k) ? 'limite ' + num(cLim(r.a, r.k)) + ' dépassée' : 'chez ' + r.a.n), h('span', { class: 'amt' }, num(r.m)))) : h('p', { class: 'empty' }, 'Aucun caissier.')); })()
       : h('section', { class: 'tiles', id: 'agList' }, list.length ? list.map(tile) : h('p', { class: 'empty' }, 'Aucun agent dans cette vue.')),
       owner() ? h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: () => sheetAgentEdit() }, 'Nouvel agent'), nOff ? h('button', { class: 'chip', 'aria-pressed': String(!!S.showOff), onclick: () => { S.showOff = !S.showOff; render(); } }, (S.showOff ? 'Masquer' : 'Afficher') + ' les ' + nOff + ' désactivés') : null) : null);
   }
@@ -749,12 +752,12 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
         can('rel') ? h('button', { class: 'btn', onclick: () => sheetStatement(id) }, 'Relevé') : null,
         owner() ? h('button', { class: 'btn', onclick: () => sheetAgentEdit(id) }, 'Modifier') : null),
       (() => { const fixed = k => k === 'Compte principal' || k === 'Non réparti', mine = a.cash || [];
-        const keys = Array.from(new Set(mine.concat(Object.keys(c.byCash)).concat(Object.keys(byC)))).sort((x, y) => (c.byCash[y] || 0) - (c.byCash[x] || 0) || (fixed(x) ? 1 : 0) - (fixed(y) ? 1 : 0));
+        const keys = Array.from(new Set(mine.concat(a.mn ? [MAIN] : []).concat(Object.keys(c.byCash)).concat(Object.keys(byC)))).sort((x, y) => (c.byCash[y] || 0) - (c.byCash[x] || 0) || (fixed(x) ? 1 : 0) - (fixed(y) ? 1 : 0));
         if (!keys.length && !owner()) return null;
         return card('Caissiers et reste à payer (' + mine.length + ')', keys.length ? h('div', { class: 'rows' }, keys.map(k => { const tap = k === 'Compte principal' || mine.includes(k), ov = cOver(a, k), lim = cLim(a, k), go = () => sheetOp('dep', id, k === 'Compte principal' ? '' : k);
-            return h('div', Object.assign({ class: 'row' + (tap ? ' tap' : '') }, tap ? { role: 'button', tabindex: '0', 'aria-label': 'Saisir un dépôt pour ' + k, onclick: go, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } } : {}),
-            h('span', { class: 'stripe ' + (ov ? 'bad' : c.byCash[k] ? 'warn' : 'ok') }), h('div', { class: 'g' }, h('b', null, k), h('small', { class: ov ? 'bad' : '' }, fixed(k) ? (k === 'Non réparti' ? 'solde de départ ou correction' : 'dépôts sans caissier') : 'dépôts du mois ' + num(byC[k] || 0) + (lim ? ' · limite ' + num(lim) + (ov ? ' dépassée' : '') : ''))), h('div', { class: 'v' }, fmt(c.byCash[k] || 0)),
-            owner() && !fixed(k) && mine.includes(k) ? h('button', { class: 'btn s', 'aria-label': 'Modifier le caissier ' + k, onclick: e => { e.stopPropagation(); sheetCashier(id, k); }, onkeydown: e => e.stopPropagation() }, 'Modifier') : null); })) : h('p', { class: 'hint' }, 'Aucun caissier pour cet agent.'),
+            return h('div', Object.assign({ class: 'row' + (tap ? ' tap' : '') }, tap ? { role: 'button', tabindex: '0', 'aria-label': 'Saisir un dépôt pour ' + cName(a, k), onclick: go, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } } : {}),
+            h('span', { class: 'stripe ' + (ov ? 'bad' : c.byCash[k] ? 'warn' : 'ok') }), h('div', { class: 'g' }, h('b', null, cName(a, k)), h('small', { class: ov ? 'bad' : '' }, fixed(k) ? (k === 'Non réparti' ? 'solde de départ ou correction' : a.mn ? 'compte principal de ' + a.n : 'dépôts sans caissier') : 'dépôts du mois ' + num(byC[k] || 0) + (lim ? ' · limite ' + num(lim) + (ov ? ' dépassée' : '') : ''))), h('div', { class: 'v' }, fmt(c.byCash[k] || 0)),
+            owner() && k === MAIN ? h('button', { class: 'btn s', 'aria-label': 'Renommer le compte principal', onclick: e => { e.stopPropagation(); sheetMainName(id); }, onkeydown: e => e.stopPropagation() }, 'Renommer') : owner() && !fixed(k) && mine.includes(k) ? h('button', { class: 'btn s', 'aria-label': 'Modifier le caissier ' + k, onclick: e => { e.stopPropagation(); sheetCashier(id, k); }, onkeydown: e => e.stopPropagation() }, 'Modifier') : null); })) : h('p', { class: 'hint' }, 'Aucun caissier pour cet agent.'),
           owner() ? h('button', { class: 'btn', style: 'margin-top:10px', onclick: () => sheetCashierAdd(id) }, 'Ajouter un caissier') : null,
           h('p', { class: 'hint', style: 'margin-top:8px' }, 'Touchez un caissier pour saisir son dépôt. Un paiement saisi pour un caissier solde d’abord ses dépôts. Un paiement pour tout l’agent solde les dépôts les plus anciens.')); })(),
       card('Relevé', lines.length ? h('div', { class: 'rows' }, lines.map(l => {
@@ -795,7 +798,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
       setKids(box,
         kinds.length > 1 ? h('div', { class: 'chips scroll' }, kinds.map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(st.kind === k), onclick: () => { st.kind = k; if (k !== 'r') st.neg = false; if (k !== 'dep' && k !== 'p') st.c = ''; draw(); } }, l))) : null,
         F('Agent', h('select', { id: 'oAg', onchange: e => { st.a = e.target.value; st.c = ''; draw(); } }, act.map(x => h('option', { value: x.id, selected: x.id === a.id }, x.n + (can('det') ? ' — reste ' + fmt(x.c.debt) : ''))))),
-        (st.kind === 'dep' || st.kind === 'p') && a.cash && a.cash.length ? h('div', { class: 'chips scroll' }, [''].concat(a.cash).map(n => h('button', { class: 'chip', 'aria-pressed': String(st.c === n), onclick: () => { st.c = n; draw(); } }, n || (st.kind === 'p' ? 'Tout l’agent' : 'Compte principal')))) : null,
+        (st.kind === 'dep' || st.kind === 'p') && a.cash && a.cash.length ? h('div', { class: 'chips scroll' }, [''].concat(a.cash).map(n => h('button', { class: 'chip', 'aria-pressed': String(st.c === n), onclick: () => { st.c = n; draw(); } }, n || (st.kind === 'p' ? 'Tout l’agent' : mainName(a))))) : null,
         h('div', { class: 'disp' }, h('small', { id: 'oHead' }), h('b', { id: 'oDisp' }), h('p', { class: 'hint', id: 'oPrev' })),
         h('div', { class: 'pad' }, key('7'), key('8'), key('9'), key('←', 'del', '', 'Effacer'), key('4'), key('5'), key('6'), key('m', 'm', 'km', 'm : millions de centimes'), key('1'), key('2'), key('3'), key('000'),
           st.kind === 'r' ? key('±', '±', '', 'Changer le signe') : key(',', ',', '', 'Virgule'), key('0'), h('button', { class: 'key ok', id: 'oSave', onclick: save }, 'VALIDER')),
@@ -810,7 +813,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     function read() { const p = C.parseAmt(st.amt.replace(/,$/, '')); return isFinite(p.v) && p.v > 0 ? (st.kind === 'r' && st.neg ? -p.v : p.v) : NaN; }
     function prev() {
       const a = S.A.find(x => x.id === st.a), m = read(), el = $('#oPrev'), btn = $('#oSave'); if (!el) return;
-      $('#oHead').textContent = KL[st.kind] + ' · ' + a.n + (st.c ? ' › ' + st.c : '') + (st.amt ? ' · tapé ' + st.amt : '');
+      $('#oHead').textContent = KL[st.kind] + ' · ' + a.n + (st.c ? ' › ' + st.c : st.kind === 'dep' && a.mn ? ' › ' + a.mn : '') + (st.amt ? ' · tapé ' + st.amt : '');
       $('#oDisp').textContent = isFinite(m) ? (m < 0 ? '−' : '') + num(Math.abs(m)) + ' DA' : '0';
       el.className = 'hint'; btn.disabled = false;
       if (!isFinite(m)) { el.textContent = can('det') ? 'Reste actuel : ' + fmt(a.c.debt) + ' · « 5 » puis « m » = 50 000 DA' : '« 5 » puis « m » = 50 000 DA'; btn.disabled = true; return; }
@@ -854,6 +857,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
     sheet(id ? 'Modifier ' + a.n : 'Nouvel agent', h('div', { class: 'form' },
       F('Nom de l’agent', inp('aN', a.n)),
       h('div', { class: 'two' }, F('Ville', inp('aCity', a.city)), F('Téléphone', inp('aTel', a.tel, { inputmode: 'tel' }))),
+      F('Nom du compte principal (facultatif)', inp('aMn', a.mn || '', { placeholder: 'ex. Samcash · vide = « Compte principal »' })),
       F('Caissiers : tapez les noms, séparés par des virgules', inp('aCash', (a.cash || []).join(', '), { placeholder: 'zr, Majid, Milano' })),
       pool.length ? h('div', { class: 'form' }, h('span', { class: 'lbl' }, 'Ou choisissez parmi les comptes existants. Ils seront rattachés à cet agent avec leurs dépôts.'),
         h('div', { class: 'chips' }, pool.map(pk => h('button', { class: 'chip', 'aria-pressed': 'false', onclick: e => { const on = !picks.has(pk.k); if (on) picks.add(pk.k); else picks.delete(pk.k); e.currentTarget.setAttribute('aria-pressed', String(on)); } }, pk.l)))) : null,
@@ -877,6 +881,7 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
           lim: isFinite(lim) ? lim : 0, days: +val('aDays') || 3, jour: val('aJour'), ovr: +val('aOvr') ? 1 : 0,
           rd: +val('aRd') || 0, rw: +val('aRw') || 0, mine: +val('aMine') || 0, mode: val('aMode') });
         if (val('aHis') !== '') doc.his = +val('aHis'); else delete doc.his;
+        doc.mn = val('aMn') === MAIN ? '' : val('aMn');
         if (id) doc.off = +val('aOff') ? 1 : 0;
         const oRaw = val('aOpen'), o = C.parseAmt(oRaw || '0').v;
         if (id ? oRaw !== '' && isFinite(o) : o > 0) { doc.open = o; doc.openT = Date.now(); }
@@ -1405,6 +1410,16 @@ label.f input[type=datetime-local],label.f input[type=month]{-webkit-appearance:
         others.length ? F('Déplacer vers un autre agent', h('select', { id: 'cTo' }, [h('option', { value: '' }, 'Garder chez ' + a.n)].concat(others.map(x => h('option', { value: x.id }, x.n))))) : null,
         others.length ? h('button', { class: 'btn', onclick: () => { const to = val('cTo'); if (!to) return toast('Choisissez l’agent de destination.'); applyRegroup([{ src: a, toId: to, to: '', c: name, cashOnly: true, manual: true }]); back(); } }, 'Déplacer avec ses dépôts') : null,
         h('button', { class: 'btn d', onclick: () => ask('Retirer « ' + name + ' » de ' + a.n + ' ?' + (n ? ' Ses ' + n + ' dépôt(s) restent dans la dette de ' + a.n + ', sans caissier.' : ''), 'Retirer le caissier', () => renameCash(id, name, ''), back) }, 'Retirer ce caissier'),
+        h('button', { class: 'btn', onclick: back }, 'Retour')));
+  }
+  function sheetMainName(id) {
+    S.sheetAgent = null; const a = S.A.find(x => x.id === id); if (!a) return close(); const back = () => sheetAgent(id);
+    const saveN = v => { if (v && (a.cash || []).some(x => nk(x) === nk(v))) return toast('Un caissier de ' + a.n + ' porte déjà ce nom.');
+      write(() => store.put('agents', id, Object.assign({}, S.agents[id], { mn: v === MAIN ? '' : v })), v ? 'Compte principal renommé' : 'Nom d’origine rétabli'); back(); };
+    sheet('Compte principal de ' + a.n, h('p', { class: 'hint' }, 'Ce compte reçoit les dépôts faits à ' + a.n + ' sans caissier. Son nom s’affiche dans la fiche, la saisie et la vue « Par caissier ».'),
+      h('div', { class: 'form' }, F('Nom du compte principal', inp('mN', a.mn || '', { placeholder: 'ex. Samcash' })),
+        h('button', { class: 'btn p', onclick: () => saveN(val('mN')) }, 'Enregistrer le nom'),
+        a.mn ? h('button', { class: 'btn', onclick: () => saveN('') }, 'Remettre « Compte principal »') : null,
         h('button', { class: 'btn', onclick: back }, 'Retour')));
   }
   function sheetCashierAdd(id) {
