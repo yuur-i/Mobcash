@@ -175,3 +175,12 @@ test('cashSplit: « Je lui dois » for a cashier settles that cashier first, sur
   assert.equal(by.Kamel, -20000);
   assert.equal(by.Zr, 50000);
 });
+
+test('cashSplit: a cashier who pays more than his deposits keeps a negative balance', () => {
+  const lines = [
+    { kind: 'dep', e: 300000, c: 'fawzi' },
+    { kind: 'pay', k: 'p', e: -300000, c: 'flashbet' },
+    { kind: 'pay', k: 'p', e: -50000, c: 'fawzi' }
+  ];
+  assert.deepEqual(C.cashSplit(lines), { fawzi: 250000, flashbet: -300000 });
+});

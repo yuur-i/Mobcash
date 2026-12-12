@@ -50,8 +50,9 @@
     lines.forEach(l => { if (l.x) return;
       if (l.e > 0) deb.push({ m: l.e, b: l.kind === 'dep' ? (l.c || MAIN) : (l.c || GEN) });
       else if (l.e < 0) { if ((l.k === 'p' || l.k === 'r') && l.c) own[l.c] = (own[l.c] || 0) - l.e; else if (l.k === 'd' && l.c) owe[l.c] = (owe[l.c] || 0) - l.e; else gen -= l.e; } });
-    for (const k in own) { let r = own[k]; deb.forEach(d => { if (r <= 0 || d.b !== k) return; const u = Math.min(r, d.m); d.m -= u; r -= u; }); gen += r; }
-    /* « Je lui dois » saisi pour un caissier : solde ses dépôts, le surplus reste à son crédit (solde négatif). */
+    /* Paiement, correction ou « Je lui dois » saisi pour un caissier : solde d'abord ses dépôts,
+       le surplus reste à son crédit (solde négatif) et ne touche pas les autres caissiers. */
+    for (const k in own) owe[k] = (owe[k] || 0) + own[k];
     for (const k in owe) { let r = owe[k]; deb.forEach(d => { if (r <= 0 || d.b !== k) return; const u = Math.min(r, d.m); d.m -= u; r -= u; }); owe[k] = r; }
     deb.forEach(d => { if (gen <= 0) return; const u = Math.min(gen, d.m); d.m -= u; gen -= u; });
     const byCash = {}; deb.forEach(d => { if (d.m > 0) byCash[d.b] = (byCash[d.b] || 0) + d.m; });

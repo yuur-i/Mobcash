@@ -87,7 +87,7 @@ function cashiersCard(a, byC) {
           : owner() && !fixed(k) && mine.includes(k) ? h('button', { class: 'btn s', 'aria-label': 'Modifier le caissier ' + k, onclick: e => { e.stopPropagation(); sheetCashier(id, k); }, onkeydown: e => e.stopPropagation() }, 'Modifier') : null);
     })) : h('p', { class: 'hint' }, 'Aucun caissier pour cet agent.'),
     owner() ? h('button', { class: 'btn', style: 'margin-top:10px', onclick: () => sheetCashierAdd(id) }, icon('plus'), 'Ajouter un caissier') : null,
-    h('p', { class: 'hint', style: 'margin-top:10px' }, 'Touchez un caissier pour saisir son dépôt. Un paiement saisi pour un caissier solde d’abord ses dépôts. Un paiement pour tout l’agent solde les dépôts les plus anciens.'));
+    h('p', { class: 'hint', style: 'margin-top:10px' }, 'Touchez un caissier pour saisir son dépôt. Un paiement saisi pour un caissier solde ses dépôts ; s’il paie plus, le surplus reste à son crédit (solde négatif). Un paiement pour tout l’agent solde les dépôts les plus anciens.'));
 }
 
 /* Comptes existants qu'on peut rattacher (agents sans caissier, ou caissiers d'autres agents). */
