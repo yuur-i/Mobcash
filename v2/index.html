@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b1a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f5fb" media="(prefers-color-scheme: light)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mobcash">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex,nofollow">
+<title>Mobcash</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="icon" type="image/png" href="../icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=1">
+<script>try{var t=localStorage.getItem('mobcash-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="Navigation principale">
+    <div class="brand"><span class="logo" aria-hidden="true">M</span><span>MOBCASH</span></div>
+    <nav class="side-nav" id="sideNav"></nav>
+    <div class="side-foot" id="sideFoot"></div>
+  </aside>
+  <div class="main-col">
+    <header class="top">
+      <div class="top-title">
+        <span class="logo sm" aria-hidden="true">M</span>
+        <h1 id="title">Mobcash</h1>
+      </div>
+      <span class="sync" id="sync" role="status" aria-live="polite"><i></i><span>Connexion…</span></span>
+      <span class="pill" id="role"></span>
+    </header>
+    <div id="note" class="note" role="status"></div>
+    <main id="view" tabindex="-1">
+      <div class="boot"><span class="logo lg" aria-hidden="true">M</span><p>Ouverture du registre des agents…</p></div>
+    </main>
+  </div>
+  <nav class="tabbar" id="tabbar" aria-label="Navigation"></nav>
+</div>
+<div id="ov" class="ov"><div id="sh" class="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle"></div></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="js/config.js?v=1"></script>
+<script src="js/vendor/supabase.js?v=2.49.4"></script>
+<script src="js/core.js?v=1"></script>
+<script type="module" src="js/main.js"></script>
+<noscript><p style="padding:20px">Mobcash a besoin de JavaScript.</p></noscript>
+</body>
+</html>

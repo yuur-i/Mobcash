@@ -1,0 +1,79 @@
+/* Accueil : la situation du jour en un coup d'œil. */
+import { C, h, num, fmt, fDT, range, inR, sum, icon, kpi, cardAct, prevMonth } from '../lib.js';
+import { S, owner, can, pending, active, state, dueToday, cOverList, opName } from '../state.js';
+import { go } from '../main.js';
+import { opRow, sheetPending, sheetJournal, todayOps } from '../sheets/ops.js';
+import { rowAgent } from './agents.js';
+import { sheetOp } from '../sheets/entry.js';
+import { sheetMgmt, sheetCommHub, sheetImport } from '../sheets/imports.js';
+import { regroupPlan, sheetRegroup, dupPlan, sheetDup } from '../sheets/cleanup.js';
+import { sheetAgentEdit } from '../sheets/agent.js';
+
+const alert = (ic, cls, title, sub, fn) => h('button', { class: 'alert ' + (cls || ''), onclick: fn }, h('span', { class: 'ic' }, icon(ic)), h('div', { class: 'g' }, h('b', null, title), sub ? h('small', null, sub) : null), icon('chev', 'chev'));
+
+export function debtHero() {
+  const act = active(), owing = act.filter(a => a.c.debt > 0), debt = sum(owing, a => a.c.debt), top = owing.slice(0, 4), rest = debt - sum(top, a => a.c.debt);
+  const oweL = act.filter(a => a.c.debt < 0);
+  return h('section', { class: 'hero' },
+    h('span', { class: 'eyebrow' }, 'Dû par ' + owing.length + ' agent(s)'),
+    h('div', { class: 'big' }, num(debt), h('small', null, 'DA')),
+    debt > 0 ? h('div', { class: 'split', role: 'img', 'aria-label': 'Répartition de la dette entre les agents' },
+      top.map(a => h('span', { class: state(a), style: 'flex:' + Math.max(1, Math.round(a.c.debt / debt * 100)) })),
+      rest > 0 ? h('span', { style: 'flex:' + Math.max(1, Math.round(rest / debt * 100)) }) : null) : null,
+    debt > 0 ? h('p', { class: 'meta' }, top.slice(0, 3).map(a => a.n + ' ' + Math.round(a.c.debt / debt * 100) + ' %').join(' · ')) : null,
+    oweL.length ? h('p', { class: 'meta owe' }, 'Je dois ' + fmt(-sum(oweL, a => a.c.debt)) + ' à ' + oweL.length + ' agent(s)') : null);
+}
+
+export function vAccueil() {
+  const r = range('jour'), full = owner() || can('det');
+  if (!S.A.length) return welcome();
+  const deps = S.D.filter(o => inR(o, r) && (full || o.by === 's'));
+  const ops = todayOps();
+  const journal = cardAct(full ? 'Journal du jour' : 'Mes dépôts du jour', ops.length > 8 ? 'Tout voir (' + ops.length + ')' : null, sheetJournal,
+    ops.length ? h('div', { class: 'rows' }, ops.slice(0, 8).map(o => opRow(o, true))) : h('p', { class: 'empty' }, 'Aucune opération aujourd’hui.'));
+
+  if (!owner()) {
+    return [
+      h('div', { class: 'kpis' }, kpi('Mes dépôts aujourd’hui', fmt(sum(deps))), kpi('Nombre', String(deps.length))),
+      h('button', { class: 'btn p wide', onclick: () => sheetOp('dep') }, icon('plus'), 'Nouveau dépôt'),
+      full ? debtHero() : null,
+      journal
+    ];
+  }
+
+  const t = C.treasury(S.cfg, S.D, S.P, S.O), pend = pending().length, lm = S.D.reduce((m, d) => d.mg && d.t > m ? d.t : m, 0);
+  const pm = prevMonth(), n0 = new Date();
+  const miss = n0.getDate() >= 3 ? active().filter(a => S.D.some(o => !o.x && o.a === a.id && C.monthKey(o.t) === pm) && !S.O.some(o => o.k === 'm' && !o.x && o.a === a.id && o.month === pm)).length : 0;
+  const plan = regroupPlan(), dups = dupPlan().length;
+  const alerts = [
+    pend ? alert('check', 'warn', pend + ' dépôt(s) à valider', 'Saisis par ' + opName(), sheetPending) : null,
+    !lm || Date.now() - lm > 36 * 3600000 ? alert('upload', '', 'Importer du site management', lm ? 'Dernier dépôt importé : ' + fDT(lm) : 'Deposit history ou Profit report', sheetMgmt) : null,
+    miss ? alert('percent', '', 'Commissions de ' + pm, miss + ' agent(s) à saisir', sheetCommHub) : null,
+    plan.length ? alert('merge', '', plan.length + ' compte(s) à regrouper', 'Ils appartiennent à ' + Array.from(new Set(plan.map(m => m.to))).join(', '), sheetRegroup) : null,
+    dups ? alert('alert', 'bad', dups + ' doublon(s) à nettoyer', 'Même agent ou caissier en double', sheetDup) : null
+  ].filter(Boolean);
+
+  const act = active(), due = act.filter(dueToday), risk = act.filter(a => a.c.over || cOverList(a).length || a.c.late);
+  return [
+    debtHero(),
+    h('div', { class: 'kpis k4' },
+      kpi('Dépôts aujourd’hui', fmt(sum(deps))),
+      kpi('Encaissé aujourd’hui', fmt(sum(S.P.filter(o => inR(o, r) && o.k === 'p'))), 'neg'),
+      kpi('Caisse (espèces)', fmt(t.cash), null, () => go('caisse')),
+      kpi('Solde management', fmt(t.master), null, () => go('caisse'))),
+    alerts.length ? h('div', { class: 'alerts' }, alerts) : null,
+    h('div', { class: 'grid2' },
+      h('div', { class: 'stack' },
+        cardAct('À surveiller (' + risk.length + ')', 'Tous les agents', () => go('agents'),
+          risk.length ? h('div', { class: 'rows' }, risk.slice(0, 8).map(a => rowAgent(a))) : h('p', { class: 'empty' }, 'Aucun agent en retard ni hors limite.')),
+        due.length ? cardAct('À encaisser aujourd’hui (' + due.length + ')', null, null, h('div', { class: 'rows' }, due.map(a => rowAgent(a)))) : null),
+      journal)
+  ];
+}
+
+function welcome() {
+  return h('section', { class: 'card stack' }, h('div', { class: 'sec-h' }, h('h2', null, 'Bienvenue')),
+    h('p', null, 'Aucun agent pour le moment. Importez le Deposit history du site management : les agents et leurs caissiers sont créés d’un coup. Vous pouvez aussi en ajouter un à la main.'),
+    owner() ? h('div', { class: 'acts' }, h('button', { class: 'btn p', onclick: sheetMgmt }, 'Importer du site management'), h('button', { class: 'btn', onclick: () => sheetAgentEdit() }, 'Ajouter un agent'), h('button', { class: 'btn', onclick: sheetImport }, 'Importer Telegram'))
+      : h('p', { class: 'hint' }, 'L’administrateur doit d’abord créer les agents.'));
+}
