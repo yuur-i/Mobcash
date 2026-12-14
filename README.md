@@ -2,7 +2,7 @@
 
 Registre des agents de recharge (PWA statique, GitHub Pages, données dans Supabase).
 
-- `index.html` : version actuelle (fichier unique).
+- `index.html` + `core.js` : version actuelle. `core.js` contient ses règles de calcul (testées : `tests/core-v1.test.js`).
 - `v2/` : nouvelle version, même base de données, publiée à côté sur `…/Mobcash/v2/`.
 
 ## Structure de la v2
@@ -30,3 +30,15 @@ exactement le même format que la version actuelle : les deux versions peuvent t
 ```
 npm test
 ```
+
+## Mise en ligne (GitHub Pages)
+
+1. Réglages du dépôt, **Settings → Pages** : source **Deploy from a branch**, branche `main`, dossier `/ (root)`.
+2. Chaque push sur `main` republie le site en une à deux minutes : `https://yuur-i.github.io/Mobcash/` (version actuelle) et `…/Mobcash/v2/`.
+3. Version actuelle : `index.html` et `core.js` vont toujours ensemble. Si vous modifiez `core.js`, augmentez aussi le numéro dans `<script src="core.js?v=N">` de `index.html`, pour que les téléphones rechargent le nouveau fichier.
+4. Ne renvoyez pas un ancien `index.html` qui contient encore les règles de calcul en ligne : téléchargez d'abord la version du dépôt avant de la modifier.
+5. Sur le téléphone : ouvrir l'adresse puis **Ajouter à l'écran d'accueil**.
+
+La première installation de la base se fait avec le script `supabase-setup.sql` dans Supabase, SQL Editor (ce script n'est pas encore dans le dépôt).
+
+Essai en local : `python3 -m http.server 8000`, puis http://localhost:8000/.
