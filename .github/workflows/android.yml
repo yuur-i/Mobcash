@@ -3,7 +3,7 @@ name: android-apk
 # Le fichier se télécharge dans l'onglet Actions (artefact « Mobcash-apk ») et dans Releases (« android-latest »).
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
     paths: ['app-android/**', '.github/workflows/android.yml']
   pull_request:
     paths: ['app-android/**', '.github/workflows/android.yml']
@@ -57,9 +57,9 @@ jobs:
           name: Mobcash-apk
           path: app-android/Mobcash.apk
       - name: Publier dans Releases (android-latest)
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android-latest --yes --cleanup-tag || true
-          gh release create android-latest Mobcash.apk --title "Mobcash Android (dernière version)" --notes "APK fabriqué automatiquement depuis app-android. Installer sur le téléphone : ouvrir le fichier, autoriser l'installation."
+          gh release create android-latest Mobcash.apk --target "$GITHUB_SHA" --title "Mobcash Android (dernière version)" --notes "APK fabriqué automatiquement depuis app-android. Installer sur le téléphone : ouvrir le fichier, autoriser l'installation."
