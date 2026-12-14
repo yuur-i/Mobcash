@@ -56,4 +56,16 @@ if (!g.includes('security-crypto')) {
   g += "\ndependencies {\n    implementation 'androidx.security:security-crypto:1.0.0'\n}\n";
   fs.writeFileSync(gradle, g);
 }
-console.log('Module Mobcash Auto ajouté');
+// APK séparée « Mobcash Auto » : autre identifiant d'appli, une seule icône (l'écran Auto).
+// L'APK « Mobcash » normale n'a donc aucun accès sensible et Play Protect ne la bloque pas.
+{
+  let m = fs.readFileSync(manifest, 'utf8');
+  m = m.replace(/(android:name="\.MainActivity"[\s\S]*?)<category android:name="android\.intent\.category\.LAUNCHER" \/>/, '$1');
+  fs.writeFileSync(manifest, m);
+  let gr = fs.readFileSync(gradle, 'utf8');
+  gr = gr.replace(/applicationId "dz\.mobcash\.agents"/, 'applicationId "dz.mobcash.agents.auto"');
+  fs.writeFileSync(gradle, gr);
+  const strings = path.join(main, 'res', 'values', 'strings.xml');
+  fs.writeFileSync(strings, fs.readFileSync(strings, 'utf8').replace('<string name="app_name">Mobcash</string>', '<string name="app_name">Mobcash Auto</string>'));
+}
+console.log('Module Mobcash Auto ajouté (APK séparée dz.mobcash.agents.auto)');

@@ -28,7 +28,6 @@ jobs:
       - run: npm ci
       - run: npx cap add android
       - run: node scripts/permissions.js
-      - run: node scripts/native.js
       - name: Firebase (notifications push), si configuré
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -52,14 +51,21 @@ jobs:
         env:
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: chmod +x gradlew && ./gradlew $TASK --no-daemon && cp $APK ../Mobcash.apk
+      - name: Construire l'APK séparée Mobcash Auto (accessibilité + notifications)
+        working-directory: app-android/android
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: node ../scripts/native.js && ./gradlew clean $TASK --no-daemon && cp $APK ../MobcashAuto.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Mobcash-apk
-          path: app-android/Mobcash.apk
+          path: |
+            app-android/Mobcash.apk
+            app-android/MobcashAuto.apk
       - name: Publier dans Releases (android-latest)
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android-latest --yes --cleanup-tag || true
-          gh release create android-latest Mobcash.apk --target "$GITHUB_SHA" --title "Mobcash Android (dernière version)" --notes "APK fabriqué automatiquement depuis app-android. Installer sur le téléphone : ouvrir le fichier, autoriser l'installation."
+          gh release create android-latest Mobcash.apk MobcashAuto.apk --target "$GITHUB_SHA" --title "Mobcash Android (dernière version)" --notes "Mobcash.apk : l'app (installation normale). MobcashAuto.apk : automatisation du site (Play Protect peut la bloquer, voir le mode d'emploi)."
