@@ -34,7 +34,7 @@ export function sheetPending() {
     h('section', { class: 'card flush' }, h('div', { class: 'rows' }, pend.slice().reverse().slice(0, 100).map(d =>
       h('div', { class: 'row' }, h('div', { class: 'g' }, h('b', null, agentName(d.a) + (d.c ? ' · ' + d.c : '')), h('small', null, fDT(d.t) + ' · saisi par ' + opName())),
         h('div', { class: 'v' }, fmt(d.m)),
-        h('button', { class: 'btn s d', onclick: () => cancelWithReason(Object.assign({ kind: 'dep' }, d), sheetPending) }, 'Refuser'),
+        owner() || can('ann') ? h('button', { class: 'btn s d', onclick: () => cancelWithReason(Object.assign({ kind: 'dep' }, d), sheetPending) }, 'Refuser') : null,
         h('button', { class: 'btn s p', onclick: e => { verify([d]); e.target.closest('.row').remove(); } }, 'Valider'))))));
 }
 

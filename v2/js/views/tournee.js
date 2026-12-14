@@ -1,6 +1,7 @@
 /* Tournée de ramassage : qui visiter aujourd'hui, ordre de passage, espèces chez l'encaisseur, carburant, remises. */
 import { C, h, num, fmt, fD, fTime, sum, icon, card, cardAct, kpi, F, inp, val, chipRow, setKids, DAY } from '../lib.js';
-import { S, active, agentName, colName, findA } from '../state.js';
+import { S, owner, can, active, agentName, colName, findA } from '../state.js';
+import { cancelWithReason } from '../sheets/extra.js';
 import { sheet, close, toast, copy } from '../ui.js';
 import { merge } from '../store.js';
 import { sheetOp } from '../sheets/entry.js';
@@ -64,24 +65,24 @@ export function vTournee() {
   return [
     h('section', { class: 'hero' }, h('span', { class: 'eyebrow' }, 'Espèces chez ' + col),
       h('div', { class: 'big' }, num(held), h('small', null, 'DA')),
-      h('p', { class: 'meta' }, 'Ramassé et pas encore remis, carburant déjà déduit.')),
+      h('p', { class: 'meta' }, owner() ? 'Ramassé et pas encore remis, carburant déjà déduit.' : 'Argent ramassé, carburant déduit, à remettre à l’administrateur.')),
     h('div', { class: 'kpis k4' },
       kpi('À ramasser aujourd’hui', fmt(toGet)),
       kpi('Ramassé aujourd’hui', fmt(today.got) + (today.agents ? ' · ' + today.agents + ' ag.' : ''), 'neg'),
       kpi('Visités', done + ' / ' + st.list.length),
       kpi('Véhicule ce mois', fmt(month.exp))),
     h('div', { class: 'acts grid' },
-      h('button', { class: 'btn p', onclick: () => held > 0 ? sheetHandover(col, held) : toast(col + ' n’a pas d’espèces à remettre.') }, icon('wallet'), 'Remise reçue'),
+      owner() ? h('button', { class: 'btn p', onclick: () => held > 0 ? sheetHandover(col, held) : toast(col + ' n’a pas d’espèces à remettre.') }, icon('wallet'), 'Remise reçue') : null,
       h('button', { class: 'btn', onclick: () => sheetVehicle(col) }, icon('car'), 'Carburant / véhicule'),
       h('button', { class: 'btn', onclick: () => sheetOp('p', null, '', { col: col }) }, icon('plus'), 'Encaissement'),
-      h('button', { class: 'btn', onclick: sheetTourSettings }, icon('gear'), 'Réglages')),
+      owner() ? h('button', { class: 'btn', onclick: sheetTourSettings }, icon('gear'), 'Réglages') : null),
     h('div', { class: 'grid2' },
       h('div', { class: 'stack' },
         cardAct('À visiter aujourd’hui (' + st.list.length + ')', 'Ajouter un agent', () => sheetAddStop(st),
           st.list.length ? h('div', { class: 'rows' }, st.list.map(stopRow)) : h('p', { class: 'empty' }, 'Personne à visiter aujourd’hui : aucun retard, aucune promesse ni jour de règlement.'),
           st.list.length ? h('div', { class: 'acts' },
             url ? h('a', { class: 'btn p', href: url, target: '_blank', rel: 'noopener' }, icon('pin'), 'Itinéraire Google Maps') : null,
-            h('a', { class: 'btn', href: 'https://t.me/share/url?url=' + encodeURIComponent(url || ' ') + '&text=' + encodeURIComponent(tourText(st, '')), target: '_blank', rel: 'noopener' }, icon('telegram'), 'Envoyer à ' + col),
+            !owner() ? null : h('a', { class: 'btn', href: 'https://t.me/share/url?url=' + encodeURIComponent(url || ' ') + '&text=' + encodeURIComponent(tourText(st, '')), target: '_blank', rel: 'noopener' }, icon('telegram'), 'Envoyer à ' + col),
             h('button', { class: 'btn', onclick: () => copy(tourText(st, url)) }, icon('copy'), 'Copier')) : null,
           st.list.length ? h('p', { class: 'hint' }, (st.located ? st.located + ' agent(s) placés sur la carte, ordre calculé au plus court (' + st.km + ' km à vol d’oiseau). ' : '') +
             (st.located < st.list.length ? (st.list.length - st.located) + ' sans position GPS : ajoutez « Position GPS » dans leur fiche pour un meilleur ordre. ' : '') +
@@ -89,7 +90,8 @@ export function vTournee() {
       h('div', { class: 'stack' },
         card('Encaissé aujourd’hui par ' + col, today.lines.length ? h('div', { class: 'rows' }, today.lines.slice().sort((a, b) => b.t - a.t).map(p => h('div', { class: 'row' },
           h('div', { class: 'g' }, h('b', null, agentName(p.a) + (p.c ? ' · ' + p.c : '')), h('small', null, fTime(p.t) + (p.by === 's' ? ' · par Telegram' : '') + (p.n ? ' · ' + p.n : ''))),
-          h('div', { class: 'v neg' }, '+' + num(p.m))))) : h('p', { class: 'empty' }, 'Aucun encaissement aujourd’hui.')),
+          h('div', { class: 'v neg' }, '+' + num(p.m)),
+          owner() || (can('ann') && p.by === 's') ? h('button', { class: 'btn s d', onclick: () => cancelWithReason(Object.assign({ kind: 'pay' }, p)) }, 'Annuler') : null))) : h('p', { class: 'empty' }, 'Aucun encaissement aujourd’hui.')),
         hist.length ? card('7 derniers jours', h('div', { class: 'rows' }, hist.map(x => h('div', { class: 'row' },
           h('div', { class: 'g' }, h('b', null, fD(x.t)), h('small', null, x.d.agents + ' agent(s) · véhicule ' + num(x.d.exp) + ' · remis ' + num(x.d.rem))),
           h('div', { class: 'v' }, num(x.d.got)))))) : null))
@@ -104,17 +106,18 @@ function sheetAddStop(st) {
 
 /* Carburant ou entretien : payé avec l'argent ramassé (déduit des espèces de l'encaisseur) ou depuis la caisse. */
 export function sheetVehicle(col) {
-  const st = { what: 'Carburant', fromCol: true, pr: { pm: 'cash', ref: '', file: null } };
+  const st = { what: 'Carburant', fromCol: true, pr: { pm: 'cash', ref: '', file: null } }, own = owner();
   const box = h('div', { class: 'form' });
   const draw = () => setKids(box,
     chipRow([['Carburant', 'Carburant'], ['Entretien', 'Entretien'], ['Péage / parking', 'Péage / parking'], ['Autre', 'Autre']], st.what, k => { st.what = k; draw(); }),
     F('Montant', inp('vM', '', { class: 'amt', inputmode: 'text' })), F('Note (km, station…)', inp('vN')),
-    chipRow([[true, 'Payé par ' + col + ' avec l’argent ramassé'], [false, 'Payé depuis ma caisse']], st.fromCol, k => { st.fromCol = k; draw(); }, true),
+    own ? chipRow([[true, 'Payé par ' + col + ' avec l’argent ramassé'], [false, 'Payé depuis ma caisse']], st.fromCol, k => { st.fromCol = k; draw(); }, true)
+      : h('p', { class: 'hint' }, 'Payé avec l’argent ramassé : le montant est déduit de ce que vous remettez.'),
     proofFields(st.pr, false),
     h('button', { class: 'btn p', onclick: () => {
       const m = C.parseAmt(val('vM')).v; if (!(m > 0)) return toast('Montant invalide.');
       const now = Date.now(), n = [st.what, val('vN')].filter(Boolean).join(' · ');
-      withProof(st.pr, C.dayKey(now), x => { delete x.pm; ownOp(Object.assign({ k: 'e', cat: 'veh', m: m, t: now, n: n }, st.fromCol ? { col: col } : {}, x), 'Dépense véhicule enregistrée'); });
+      withProof(st.pr, C.dayKey(now), x => { delete x.pm; if (!own) delete x.ref; ownOp(Object.assign({ k: 'e', cat: 'veh', m: m, t: now, n: n }, st.fromCol ? { col: col } : {}, x), 'Dépense véhicule enregistrée'); });
       close();
     } }, 'Enregistrer'));
   sheet('Carburant / véhicule', box); draw();
