@@ -6,7 +6,7 @@ import { write, merge, put, after, done, mergeDays } from '../store.js';
 import { derive } from '../state.js';
 import { cancelWithReason, promisesCard, sheetAudit } from './extra.js';
 import { pmName, showProof } from './proofs.js';
-import { statementLink } from './links.js';
+import { allLinks, cashierLink } from './links.js';
 import { sheetOp } from './entry.js';
 import { applyRegroup } from './cleanup.js';
 
@@ -58,7 +58,7 @@ export function sheetAgent(id, refresh) {
       owner() && c.debt < 0 ? h('button', { class: 'btn', onclick: () => sheetOp('o', id) }, 'Payer l’agent') : null,
       owner() && c.debt >= 0 ? h('button', { class: 'btn', onclick: () => sheetOp('d', id) }, 'Je lui dois') : null,
       can('rel') ? h('button', { class: 'btn', onclick: () => sheetStatement(id) }, 'Relevé') : null,
-      owner() && X.cloud ? h('button', { class: 'btn', onclick: () => statementLink(id) }, 'Lien de relevé') : null,
+      owner() && X.cloud ? h('button', { class: 'btn', onclick: () => allLinks(id) }, 'Liens de relevé') : null,
       owner() ? h('button', { class: 'btn', onclick: () => sheetAgentEdit(id) }, 'Modifier') : null),
     owner() ? targetRow(a) : null,
     cashiersCard(a, byC),
@@ -219,6 +219,7 @@ export function renameCash(id, from, to) {
   doc.cash = (doc.cash || []).map(x => x === from ? to : x).filter((x, i, arr) => x && arr.indexOf(x) === i);
   doc.ep = Object.assign({}, doc.ep); for (const k in doc.ep) if (doc.ep[k] === from) doc.ep[k] = to;
   doc.cl = Object.assign({}, doc.cl); if (from in doc.cl) { if (to && doc.cl[from]) doc.cl[to] = doc.cl[from]; delete doc.cl[from]; }
+  doc.ctok = Object.assign({}, doc.ctok); if (from in doc.ctok) { if (to) doc.ctok[to] = doc.ctok[from]; delete doc.ctok[from]; }
   S.D.forEach(x => { if (x.a === id && x.c === from) (dep[x.day] = dep[x.day] || {})[x.id] = { c: to }; });
   S.P.forEach(x => { if (x.a === id && x.c === from) (pay[x.day] = pay[x.day] || {})[x.id] = { c: to }; });
   put('agents', id, doc);
@@ -250,6 +251,8 @@ export function sheetCashier(id, name) {
         const diff = v - (a.c.byCash[name] || 0); if (!diff) { toast('Le reste est déjà à ce montant.'); return back(); }
         const now = Date.now(); merge('pay', C.dayKey(now), { o: { [uid()]: { k: 'r', a: id, c: name, m: diff, t: now, n: 'Solde de départ de ' + name + ' fixé à ' + num(v) } } }, 'Solde de ' + name + ' fixé à ' + fmt(v)); back();
       } }, 'Fixer son solde de départ'),
+      h('h3', null, 'Lien de relevé'),
+      X.cloud ? h('button', { class: 'btn', onclick: () => cashierLink(id, name, () => sheetCashier(id, name)) }, (S.agents[id].ctok || {})[name] ? 'Voir son lien de relevé' : 'Créer son lien de relevé') : h('p', { class: 'hint' }, 'Disponible avec la base en ligne.'),
       h('h3', null, 'Autres actions'),
       others.length ? F('Déplacer vers un autre agent', h('select', { id: 'cTo' }, [h('option', { value: '' }, 'Garder chez ' + a.n)].concat(others.map(x => h('option', { value: x.id }, x.n))))) : null,
       others.length ? h('button', { class: 'btn', onclick: () => { const to = val('cTo'); if (!to) return toast('Choisissez l’agent de destination.'); applyRegroup([{ src: a, toId: to, to: '', c: name, cashOnly: true, manual: true }]); back(); } }, 'Déplacer avec ses dépôts') : null,
@@ -268,6 +271,7 @@ export function sheetMainName(id) {
     h('div', { class: 'form' }, F('Nom du compte principal', inp('mN', a.mn || '', { placeholder: 'ex. Samcash' })),
       h('button', { class: 'btn p', onclick: () => saveN(val('mN')) }, 'Enregistrer le nom'),
       a.mn ? h('button', { class: 'btn', onclick: () => saveN('') }, 'Remettre « Compte principal »') : null,
+      X.cloud && !a.nm ? h('button', { class: 'btn', onclick: () => cashierLink(id, MAIN, () => sheetMainName(id)) }, (S.agents[id].ctok || {})[MAIN] ? 'Voir le lien de relevé de ce compte' : 'Créer un lien de relevé pour ce compte') : null,
       h('h3', null, 'Supprimer le compte principal'),
       h('p', { class: 'hint' }, !cash.length ? 'La ligne « Compte principal » disparaît de la fiche. La dette de ' + a.n + ' ne change pas.' : need ? deps.length + ' dépôt(s) pour ' + fmt(sum(deps)) + ' sont sur ce compte. Choisissez le caissier qui les reprend : la dette totale de ' + a.n + ' ne change pas.' : 'Chaque dépôt devra ensuite être saisi pour un caissier.'),
       need ? F('Caissier qui reprend ses dépôts', h('select', { id: 'mTo' }, [h('option', { value: '' }, 'Choisir…')].concat(cash.map(x => h('option', { value: x }, x))))) : null,
