@@ -1,6 +1,7 @@
 /* Plus : tout ce qui n'est pas la saisie quotidienne, rangé par thème. */
 import { C, h, fDT, menuRow, prevMonth } from '../lib.js';
-import { S, X, owner, can, pending, active, opName, colName } from '../state.js';
+import { S, X, owner, can, canTour, canVal, pending, active, opName, colName } from '../state.js';
+import { sheetVehicle } from './tournee.js';
 import { go } from '../main.js';
 import { sheetPending, sheetJournal } from '../sheets/ops.js';
 import { sheetMgmt, sheetImport, sheetCommHub } from '../sheets/imports.js';
@@ -16,6 +17,9 @@ const group = (title, ...rows) => { const r = rows.flat().filter(Boolean); retur
 export function vPlus() {
   if (!owner()) return [
     group('Mon activité', menuRow('list', 'Mon journal du jour', 'Mes dépôts d’aujourd’hui', sheetJournal),
+      canVal() ? menuRow('check', 'Dépôts à valider', pending().length ? pending().length + ' en attente' : 'Rien en attente', sheetPending, pending().length || null) : null,
+      canTour() ? menuRow('car', 'Ma tournée', 'Agents à visiter, itinéraire, argent en main', () => go('tournee')) : null,
+      canTour() ? menuRow('car', 'Carburant / véhicule', 'Noter un plein payé avec l’argent ramassé', () => sheetVehicle(colName())) : null,
       can('rep') ? menuRow('chart', 'Rapports', 'Dépôts et encaissements', () => go('rapports')) : null),
     group('Compte', menuRow('user', 'Mon compte', 'Mot de passe, échanges, déconnexion', sheetSettings), menuRow('moon', 'Apparence', 'Clair, sombre ou automatique', sheetTheme), menuRow('user', 'Langue / اللغة', 'Français ou arabe', sheetLang))
   ];

@@ -10,7 +10,7 @@ import { regroupPlan, sheetRegroup, dupPlan, sheetDup } from '../sheets/cleanup.
 import { sheetAgentEdit, sheetAgent } from '../sheets/agent.js';
 import { callList, sheetCloseDay } from '../sheets/extra.js';
 import { tourSummary } from './tournee.js';
-import { colName } from '../state.js';
+import { colName, canTour, canVal } from '../state.js';
 
 const alert = (ic, cls, title, sub, fn) => h('button', { class: 'alert ' + (cls || ''), onclick: fn }, h('span', { class: 'ic' }, icon(ic)), h('div', { class: 'g' }, h('b', null, title), sub ? h('small', null, sub) : null), icon('chev', 'chev'));
 
@@ -36,9 +36,17 @@ export function vAccueil() {
     ops.length ? h('div', { class: 'rows' }, ops.slice(0, 8).map(o => opRow(o, true))) : h('p', { class: 'empty' }, 'Aucune opération aujourd’hui.'));
 
   if (!owner()) {
+    const pendN = canVal() ? pending().length : 0, tr = canTour() ? tourSummary() : null;
+    const opAlerts = [
+      pendN ? alert('check', 'warn', pendN + ' dépôt(s) à valider', 'Vérifiez sur le site management puis validez', sheetPending) : null,
+      tr && (tr.n || Math.round(tr.held) > 0) ? alert('car', '', 'Ma tournée' + (tr.n ? ' : ' + (tr.n - tr.left) + ' / ' + tr.n + ' agent(s) visités' : ''), Math.round(tr.held) > 0 ? fmt(tr.held) + ' en main, à remettre' : tr.left + ' agent(s) à visiter aujourd’hui', () => go('tournee')) : null
+    ].filter(Boolean);
     return [
       h('div', { class: 'kpis' }, kpi('Mes dépôts aujourd’hui', fmt(sum(deps))), kpi('Nombre', String(deps.length))),
-      h('button', { class: 'btn p wide', onclick: () => sheetOp('dep') }, icon('plus'), 'Nouveau dépôt'),
+      opAlerts.length ? h('div', { class: 'alerts' }, opAlerts) : null,
+      h('div', { class: 'acts grid' }, h('button', { class: 'btn p', onclick: () => sheetOp('dep') }, icon('plus'), 'Nouveau dépôt'),
+        canTour() ? h('button', { class: 'btn', onclick: () => sheetOp('p') }, icon('coin'), 'Paiement reçu') : null),
+      canTour() && full ? callList(id => sheetAgent(id)) : null,
       full ? debtHero() : null,
       journal
     ];

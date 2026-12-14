@@ -90,6 +90,7 @@ export function mkSupa() {
       let r; try { r = await sb.rpc('merge_doc', { p_coll: c, p_id: id, p_patch: patch }); } catch (e) { r = { error: e }; }
       if (r.error && offline(r.error)) { queue('merge', c, id, patch); (cache[c] = cache[c] || {})[id] = deep(cache[c][id] || {}, patch); fire(c); return; }
       if (r.error) throw err(r.error); take([{ coll: c, id: id, data: r.data }]); fire(c);
+      if (c === 'own' && X.reloadOwn) X.reloadOwn();
     },
     async put(c, id, doc) {
       let r; try { r = await sb.rpc('put_doc', { p_coll: c, p_id: id, p_data: doc }); } catch (e) { r = { error: e }; }

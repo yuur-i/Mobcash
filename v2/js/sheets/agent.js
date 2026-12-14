@@ -1,6 +1,6 @@
 /* Fiche agent : situation, caissiers, relevé, modification. */
 import { C, $, h, setKids, num, fmt, fD, fDT, uid, range, inR, sum, DAY, JOURS, KIND, MAIN, GEN, nk, card, F, inp, val, icon, chipRow } from '../lib.js';
-import { S, X, owner, can, verified, findA, state, mainName, cName, cLim, cOver, cOverList } from '../state.js';
+import { S, X, owner, can, verified, findA, state, mainName, cName, cLim, cOver, cOverList, canTour, colName } from '../state.js';
 import { sheet, close, ask, toast, copy, saveFile } from '../ui.js';
 import { write, merge, put, after, done, mergeDays } from '../store.js';
 import { derive } from '../state.js';
@@ -55,7 +55,7 @@ export function sheetAgent(id, refresh) {
       h('div', null, h('span', { class: 'lbl' }, 'Plus de 7 jours'), h('b', { class: c.age.c ? 'pos' : '' }, num(c.age.c)))),
     h('div', { class: 'acts grid' },
       h('button', { class: 'btn p', onclick: () => sheetOp('dep', id) }, 'Dépôt'),
-      owner() ? h('button', { class: 'btn p', onclick: () => sheetOp('p', id) }, 'Paiement reçu') : null,
+      owner() || canTour() ? h('button', { class: 'btn p', onclick: () => sheetOp('p', id) }, 'Paiement reçu') : null,
       owner() && c.debt < 0 ? h('button', { class: 'btn', onclick: () => sheetOp('o', id) }, 'Payer l’agent') : null,
       owner() && c.debt >= 0 ? h('button', { class: 'btn', onclick: () => sheetOp('d', id) }, 'Je lui dois') : null,
       can('rel') ? h('button', { class: 'btn', onclick: () => sheetStatement(id) }, 'Relevé') : null,
@@ -65,7 +65,7 @@ export function sheetAgent(id, refresh) {
     cashiersCard(a, byC),
     owner() ? promisesCard(a, back) : null,
     card('Relevé', lines.length ? h('div', { class: 'rows' }, lines.map(l => {
-      const okCancel = l.kind !== 'open' && !l.x && (owner() || (can('ann') && l.kind === 'dep' && l.by === 's' && !verified(l)));
+      const okCancel = l.kind !== 'open' && !l.x && (owner() || (can('ann') && l.kind === 'dep' && l.by === 's' && !verified(l)) || (can('ann') && canTour() && l.kind !== 'dep' && l.k === 'p' && l.by === 's' && l.col === colName()));
       return h('div', { class: 'row' + (l.x ? ' x' : '') },
         h('div', { class: 'g' }, h('b', null, who(l)),
           h('small', null, fDT(l.t) + (l.kind === 'dep' && !l.x && !verified(l) ? ' · à vérifier' : '') + (l.col ? ' · encaissé par ' + l.col : '') + (l.pm ? ' · ' + pmName(l.pm) : '') + (l.ref ? ' · réf. ' + l.ref : '') + (l.n ? ' · ' + l.n : '') + (l.x ? ' · annulé' + (l.xr ? ' : ' + l.xr : '') : '') + (l.lc ? ' · après clôture' : '')),
