@@ -125,6 +125,7 @@ export function sheetAgentEdit(id) {
   sheet(id ? 'Modifier ' + a.n : 'Nouvel agent', h('div', { class: 'form' },
     F('Nom de l’agent', inp('aN', a.n)),
     h('div', { class: 'two' }, F('Ville', inp('aCity', a.city)), F('Téléphone', inp('aTel', a.tel, { inputmode: 'tel' }))),
+    h('div', { class: 'two' }, F('Adresse (tournée)', inp('aAdr', a.adr || '', { placeholder: 'ex. Cité 500 logts, Bab Ezzouar' })), F('Position GPS ou lien Google Maps', inp('aGeo', a.geo || '', { placeholder: 'ex. 36.72, 3.18' }))),
     h('div', { class: 'two' }, F('Compte principal', sel('aNm', a.nm ? 1 : 0, [[0, 'Actif'], [1, 'Supprimé']])), F('Son nom (facultatif)', inp('aMn', a.mn || '', { placeholder: 'ex. Samcash' }))),
     F('Caissiers : noms séparés par des virgules', inp('aCash', (a.cash || []).join(', '), { placeholder: 'zr, Majid, Milano' })),
     pool.length ? h('div', { class: 'form' }, h('span', { class: 'hint' }, 'Ou choisissez parmi les comptes existants. Ils seront rattachés à cet agent avec leurs dépôts.'), poolChips(pool, picks)) : null,
@@ -144,7 +145,7 @@ export function sheetAgentEdit(id) {
     h('button', { class: 'btn p', onclick: () => {
       const n = val('aN'); if (!n) return toast('Indiquez le nom de l’agent.');
       const lim = C.parseAmt(val('aLim') || '0').v;
-      const doc = Object.assign({}, a, { n: n, city: val('aCity'), tel: val('aTel'), cash: val('aCash').split(',').map(s => s.trim()).filter(Boolean),
+      const doc = Object.assign({}, a, { n: n, city: val('aCity'), tel: val('aTel'), adr: val('aAdr'), geo: val('aGeo'), cash: val('aCash').split(',').map(s => s.trim()).filter(Boolean),
         lim: isFinite(lim) ? lim : 0, days: +val('aDays') || 3, jour: val('aJour'), ovr: +val('aOvr') ? 1 : 0,
         rd: +val('aRd') || 0, rw: +val('aRw') || 0, mine: +val('aMine') || 0, mode: val('aMode') });
       if (val('aHis') !== '') doc.his = +val('aHis'); else delete doc.his;

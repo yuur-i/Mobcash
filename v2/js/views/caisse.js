@@ -20,7 +20,7 @@ export function vCaisse() {
     let l, v, sub = fDT(o.t) + (o.n ? ' · ' + o.n : '');
     if (o.k === 't') { l = 'Recharge ' + num(o.usdt) + ' USDT'; v = '+' + num(o.usdt * o.cr); sub += ' · achat ' + o.buy + ', crédité ' + o.cr + ' · gain ' + fmt(o.usdt * (o.cr - o.buy)) + (o.ref ? ' · réf. ' + o.ref : ''); }
     else if (o.k === 'h') { l = 'Remise de ' + o.col; v = '+' + num(o.m); }
-    else if (o.k === 'e') { l = { sal: 'Salaire ' + opName(), perso: 'Retrait personnel' }[o.cat] || 'Frais'; v = '−' + num(o.m); }
+    else if (o.k === 'e') { l = ({ sal: 'Salaire ' + opName(), perso: 'Retrait personnel', veh: 'Véhicule' }[o.cat] || 'Frais') + (o.col ? ' (payé par ' + o.col + ')' : ''); v = '−' + num(o.m); }
     else if (o.k === 'm') { l = 'Commission ' + o.month + ' · ' + agentName(o.a); v = '+' + num(o.mine); sub += ' · total ' + fmt(o.com) + ' · côté agent ' + fmt(o.side) + (o.mode === 'cash' ? ' en espèces' : ' déduit de sa dette'); }
     else { l = 'Contrôle des soldes'; v = num(o.solde - o.exp); sub += ' · management relevé ' + fmt(o.solde) + ', attendu ' + fmt(o.exp); }
     return h('div', { class: 'row' + (o.x ? ' x' : '') }, h('div', { class: 'g' }, h('b', null, l), h('small', null, sub)), h('div', { class: 'v ' + (v[0] === '−' ? 'pos' : v[0] === '+' ? 'neg' : '') }, v),

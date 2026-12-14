@@ -1,6 +1,6 @@
 /* Plus : tout ce qui n'est pas la saisie quotidienne, rangé par thème. */
 import { C, h, fDT, menuRow, prevMonth } from '../lib.js';
-import { S, X, owner, can, pending, active, opName } from '../state.js';
+import { S, X, owner, can, pending, active, opName, colName } from '../state.js';
 import { go } from '../main.js';
 import { sheetPending, sheetJournal } from '../sheets/ops.js';
 import { sheetMgmt, sheetImport, sheetCommHub } from '../sheets/imports.js';
@@ -35,7 +35,8 @@ export function vPlus() {
     group('Finances',
       menuRow('percent', 'Commissions', miss ? miss + ' agent(s) à saisir pour ' + pm : 'Importer le Profit report ou saisir', sheetCommHub, miss || null),
       menuRow('chart', 'Rapports et conseils', 'Bénéfice, détail par agent, 14 jours', () => go('rapports')),
-      menuRow('wallet', 'Caisse et soldes', 'Espèces, management, USDT, dépenses', () => go('caisse'))),
+      menuRow('wallet', 'Caisse et soldes', 'Espèces, management, USDT, dépenses', () => go('caisse')),
+      menuRow('car', 'Tournée de ramassage', 'Qui visiter, itinéraire, espèces chez ' + colName() + ', carburant', () => go('tournee'))),
     group('Agents',
       menuRow('users', 'Nouvel agent', 'Créer une fiche à la main', () => sheetAgentEdit()),
       plan ? menuRow('merge', 'Comptes à regrouper', plan + ' compte(s) selon votre liste', sheetRegroup, plan) : null,
