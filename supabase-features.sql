@@ -259,4 +259,33 @@ end $$;
 revoke execute on function public.releve_public(text) from public, anon, authenticated;
 grant execute on function public.releve_public(text) to service_role;
 
+
+-- ---------- 6. Relevé public d'un caissier (jeton agents.<id>.ctok.<caissier>) ----------
+-- Renvoie toutes les lignes de l'agent à l'edge function « releve », qui calcule
+-- le reste du caissier et ne transmet au navigateur que les lignes de ce caissier.
+create or replace function public.releve_caissier(p_tok text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  ag record; cname text; lines jsonb;
+begin
+  if p_tok is null or length(p_tok) < 24 then return null; end if;
+  select d.id, d.data, t.key into ag
+    from public.docs d, jsonb_each_text(case when jsonb_typeof(d.data -> 'ctok') = 'object' then d.data -> 'ctok' else '{}'::jsonb end) t
+   where d.coll = 'agents' and t.value = p_tok and coalesce((d.data ->> 'del')::int, 0) = 0 limit 1;
+  if not found then return null; end if;
+  cname := ag.key;
+  select coalesce(jsonb_agg(jsonb_build_object('kind', case when d.coll = 'dep' then 'dep' else 'pay' end,
+            'k', e.v ->> 'k', 'm', (e.v ->> 'm')::numeric, 't', (e.v ->> 't')::bigint, 'c', e.v ->> 'c',
+            'x', coalesce((e.v ->> 'x')::int, 0), 'id', e.k)), '[]'::jsonb)
+    into lines
+    from public.docs d, jsonb_each(d.data -> 'o') e(k, v)
+   where d.coll in ('dep', 'pay') and e.v ->> 'a' = ag.id
+     and (e.v ->> 't')::bigint >= coalesce((ag.data ->> 'openT')::bigint, 0);
+  return jsonb_build_object('n', ag.data ->> 'n', 'cashier', cname, 'mn', ag.data ->> 'mn',
+    'open', coalesce((ag.data ->> 'open')::numeric, 0), 'openT', coalesce((ag.data ->> 'openT')::bigint, 0),
+    'lines', lines, 'at', (extract(epoch from clock_timestamp()) * 1000)::bigint);
+end $$;
+revoke execute on function public.releve_caissier(text) from public, anon, authenticated;
+grant execute on function public.releve_caissier(text) to service_role;
+
 select 'OK : fonctions Mobcash de décembre 2026 installées' as statut;

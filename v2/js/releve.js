@@ -13,10 +13,11 @@
     .then(r => r.json().then(j => ({ ok: r.ok, j })))
     .then(({ ok, j }) => {
       if (!ok || !j || j.error) return fail(j && j.error === 'lien inconnu ou retiré' ? 'Ce lien n’est plus valable. Demandez un nouveau lien.' : 'Relevé indisponible pour le moment. Réessayez plus tard.');
-      const s = C.publicStatement(j), debt = s.debt;
-      document.title = 'Relevé ' + j.n + ' · Mobcash';
+      const s = j.cashier ? { start: j.start, lines: j.lines, debt: j.debt } : C.publicStatement(j), debt = s.debt;
+      const who = j.cashier ? j.cashier + ' (' + j.n + ')' : j.n;
+      document.title = 'Relevé ' + who + ' · Mobcash';
       const hero = el('section', 'hero');
-      hero.append(el('span', 'eyebrow', j.n + (debt < 0 ? ' · nous vous devons' : ' · reste à payer')));
+      hero.append(el('span', 'eyebrow', who + (debt < 0 ? ' · nous vous devons' : ' · reste à payer')));
       const big = el('div', 'big' + (debt < 0 ? ' owe' : ''), num(Math.abs(debt))); big.append(el('small', null, 'DA')); hero.append(big);
       hero.append(el('p', 'meta', 'À jour le ' + fDT(j.at) + ' · mouvements des 90 derniers jours'));
       const card = el('section', 'card'), rows = el('div', 'rows');
