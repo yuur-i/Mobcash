@@ -42,12 +42,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > android/app/mobcash.keystore
-            cat >> android/app/build.gradle <<GRADLE
-          android {
-            signingConfigs { mobcash { storeFile file('mobcash.keystore'); storePassword System.getenv('KEYSTORE_PASS'); keyAlias 'mobcash'; keyPassword System.getenv('KEYSTORE_PASS') } }
-            buildTypes { release { signingConfig signingConfigs.mobcash; minifyEnabled false } }
-          }
-          GRADLE
+            echo "apply from: '../../scripts/signing.gradle'" >> android/app/build.gradle
             echo "TASK=assembleRelease" >> $GITHUB_ENV; echo "APK=app/build/outputs/apk/release/app-release.apk" >> $GITHUB_ENV
           else
             echo "Pas de clé : APK de test (debug)"; echo "TASK=assembleDebug" >> $GITHUB_ENV; echo "APK=app/build/outputs/apk/debug/app-debug.apk" >> $GITHUB_ENV

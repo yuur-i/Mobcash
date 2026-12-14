@@ -1,0 +1,12 @@
+// Clé de signature fixe (secrets GitHub), ajoutée par le workflow android-apk.
+android {
+    signingConfigs {
+        mobcash {
+            storeFile file('mobcash.keystore')
+            storePassword System.getenv('KEYSTORE_PASS')
+            keyAlias 'mobcash'
+            keyPassword System.getenv('KEYSTORE_PASS')
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.mobcash; minifyEnabled false } }
+}
