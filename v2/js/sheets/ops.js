@@ -1,7 +1,7 @@
 /* Opérations du jour : lignes, validation des dépôts, journal, annulation. */
 import { C, h, num, fmt, fDT, fTime, range, sum, KIND, card, kpi } from '../lib.js';
 import { S, owner, can, verified, pending, agentName, opName } from '../state.js';
-import { sheet, close, toast } from '../ui.js';
+import { sheet, close, toast, ask } from '../ui.js';
 import { merge } from '../store.js';
 
 export function opRow(o, withTime) {
@@ -26,11 +26,12 @@ export function sheetPending() {
   S.sheetAgent = null; const pend = pending();
   if (!pend.length) return toast('Aucun dépôt à valider.');
   sheet('Dépôts à valider',
-    h('p', { class: 'hint' }, pend.length + ' dépôt(s) saisis par ' + opName() + ' pour ' + fmt(sum(pend)) + '. Vérifiez-les sur le site management, puis validez.'),
+    h('p', { class: 'hint' }, pend.length + ' dépôt(s) saisis par ' + opName() + ' pour ' + fmt(sum(pend)) + '. Vérifiez-les sur le site management, puis validez ou refusez.'),
     h('button', { class: 'btn p', onclick: () => { verify(pend); close(); } }, 'Tout valider (' + pend.length + ')'),
     h('section', { class: 'card flush' }, h('div', { class: 'rows' }, pend.slice().reverse().slice(0, 100).map(d =>
       h('div', { class: 'row' }, h('div', { class: 'g' }, h('b', null, agentName(d.a) + (d.c ? ' · ' + d.c : '')), h('small', null, fDT(d.t) + ' · saisi par ' + opName())),
         h('div', { class: 'v' }, fmt(d.m)),
+        h('button', { class: 'btn s d', onclick: () => ask('Refuser ce dépôt de ' + fmt(d.m) + ' (' + agentName(d.a) + (d.c ? ' · ' + d.c : '') + ') ? Il sera annulé et restera visible, barré, dans le relevé.', 'Refuser le dépôt', () => cancelOp(Object.assign({ kind: 'dep' }, d))) }, 'Refuser'),
         h('button', { class: 'btn s p', onclick: e => { verify([d]); e.target.closest('.row').remove(); } }, 'Valider'))))));
 }
 
