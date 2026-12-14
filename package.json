@@ -3,6 +3,6 @@
   "private": true,
   "description": "Mobcash Agents — static PWA. Only used to run the core tests.",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test tests/*.test.js"
   }
 }
