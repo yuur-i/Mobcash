@@ -3,12 +3,15 @@ import { C, h, num, fmt, fDT, fTime, range, sum, KIND, card, kpi } from '../lib.
 import { S, owner, can, verified, pending, agentName, opName } from '../state.js';
 import { sheet, close, toast, ask } from '../ui.js';
 import { merge } from '../store.js';
+import { cancelWithReason } from './extra.js';
+import { pmName, showProof } from './proofs.js';
 
 export function opRow(o, withTime) {
   const dep = o.kind === 'dep', e = C.effect(o) || (dep ? o.m : -o.m);
   return h('div', { class: 'row' + (o.x ? ' x' : '') },
     h('div', { class: 'g' }, h('b', null, agentName(o.a) + (o.c ? ' · ' + o.c : '')),
-      h('small', null, (withTime ? fTime(o.t) : fDT(o.t)) + ' · ' + (dep ? 'Dépôt' : KIND[o.k]) + (dep && !o.x && !verified(o) ? ' · à vérifier' : '') + (o.col ? ' · encaissé par ' + o.col : '') + (o.n ? ' · ' + o.n : ''))),
+      h('small', null, (withTime ? fTime(o.t) : fDT(o.t)) + ' · ' + (dep ? 'Dépôt' : KIND[o.k]) + (dep && !o.x && !verified(o) ? ' · à vérifier' : '') + (o.col ? ' · encaissé par ' + o.col : '') + (o.pm ? ' · ' + pmName(o.pm) : '') + (o.ref ? ' · réf. ' + o.ref : '') + (o.n ? ' · ' + o.n : '') + (o.x && o.xr ? ' · annulé : ' + o.xr : '') + (o.lc ? ' · après clôture' : ''))),
+    o.ph ? h('button', { class: 'btn s', onclick: e => { e.stopPropagation(); showProof(o.ph); } }, 'Preuve') : null,
     h('div', { class: 'v ' + (e > 0 ? 'pos' : 'neg') }, (e > 0 ? '+' : '−') + num(Math.abs(o.m))));
 }
 
@@ -31,7 +34,7 @@ export function sheetPending() {
     h('section', { class: 'card flush' }, h('div', { class: 'rows' }, pend.slice().reverse().slice(0, 100).map(d =>
       h('div', { class: 'row' }, h('div', { class: 'g' }, h('b', null, agentName(d.a) + (d.c ? ' · ' + d.c : '')), h('small', null, fDT(d.t) + ' · saisi par ' + opName())),
         h('div', { class: 'v' }, fmt(d.m)),
-        h('button', { class: 'btn s d', onclick: () => ask('Refuser ce dépôt de ' + fmt(d.m) + ' (' + agentName(d.a) + (d.c ? ' · ' + d.c : '') + ') ? Il sera annulé et restera visible, barré, dans le relevé.', 'Refuser le dépôt', () => cancelOp(Object.assign({ kind: 'dep' }, d))) }, 'Refuser'),
+        h('button', { class: 'btn s d', onclick: () => cancelWithReason(Object.assign({ kind: 'dep' }, d), sheetPending) }, 'Refuser'),
         h('button', { class: 'btn s p', onclick: e => { verify([d]); e.target.closest('.row').remove(); } }, 'Valider'))))));
 }
 

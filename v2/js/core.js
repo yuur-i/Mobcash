@@ -296,7 +296,132 @@
     return out;
   }
 
-  const api = { DAY, parseAmt, dayKey, monthKey, flat, effect, calcAgent, cashSplit, commission, treasury, parseLine, parseTelegram, planImport, parseCsv, csvKind, parseHistory, parseProfit, eposName, eposKey, eposParts, suggest, reconcile, lev };
+
+  /* ---------- Promesses de paiement ---------- */
+  /* p : { a, m, d: 'AAAA-MM-JJ', t: créée le, x }. Tenue si l'agent a versé au moins m entre t et la fin du jour d. */
+  function endOfDay(d) { const [y, m, j] = String(d).split('-').map(Number); return new Date(y, m - 1, j, 23, 59, 59, 999).getTime(); }
+  function promiseStatus(p, pays, now) {
+    if (p.x) return { st: 'x', paid: 0 };
+    const end = endOfDay(p.d);
+    const paid = pays.reduce((s, o) => s + (!o.x && o.k === 'p' && o.a === p.a && o.t >= (p.t || 0) && o.t <= end ? +o.m : 0), 0);
+    if (paid >= p.m) return { st: 'ok', paid: paid };
+    if (now > end) return { st: 'ko', paid: paid };
+    return { st: dayKey(now) === p.d ? 'today' : 'wait', paid: paid };
+  }
+
+  /* Solde d'un agent à une date (d'après ses lignes de relevé). */
+  function balAt(c, t) { let b = 0; for (const l of c.lines) { if (l.t > t) break; b = l.bal; } return b; }
+
+  /* ---------- Qui appeler aujourd'hui : score de risque 0 à 100 ---------- */
+  function riskRank(agents, promises, pays, now) {
+    const out = [];
+    agents.forEach(a => {
+      const c = a.c; if (a.off || !c || c.debt <= 0) return;
+      const why = []; let sc = 0;
+      if (a.lim > 0) { const p = c.debt / a.lim; sc += 35 * Math.min(p, 1.5) / 1.5; if (p > 1) why.push(Math.round(p * 100) + ' % de la limite'); else if (p >= .8) why.push('proche de la limite (' + Math.round(p * 100) + ' %)'); }
+      else sc += 10;
+      const days = +a.days || 3;
+      sc += 30 * Math.min(c.since / (days * 2), 1);
+      if (c.since >= days) why.push(c.since + ' j sans paiement');
+      const wk = balAt(c, now - 7 * DAY);
+      if (c.debt > wk * 1.2 && c.debt - wk > 0) { sc += 10; why.push('dette en hausse sur 7 j (+' + Math.round(c.debt - wk).toLocaleString('fr-FR').replace(/\s/g, ' ') + ')'); }
+      if (c.age && c.debt > 0 && c.age.c / c.debt > .3) { sc += 10; why.push(Math.round(c.age.c / c.debt * 100) + ' % de la dette a plus de 7 j'); }
+      const mine = (promises || []).filter(p => p.a === a.id && !p.x).map(p => promiseStatus(p, pays, now).st);
+      const ko = mine.filter(s => s === 'ko').length, today = mine.filter(s => s === 'today').length;
+      if (ko) { sc += Math.min(ko, 2) * 7.5; why.push(ko + ' promesse(s) non tenue(s)'); }
+      if (today) { sc += 5; why.push('a promis de payer aujourd’hui'); }
+      if (a.jour != null && a.jour !== '' && +a.jour === new Date(now).getDay()) { sc += 5; why.push('jour de règlement'); }
+      out.push({ a: a, score: Math.round(Math.min(sc, 100)), why: why });
+    });
+    return out.sort((x, y) => y.score - x.score || y.a.c.debt - x.a.c.debt);
+  }
+
+  /* ---------- Prévision des dépôts (besoin en solde management) ---------- */
+  /* Moyenne par jour de semaine sur les 4 dernières semaines complètes. */
+  function forecast(deps, now, horizon) {
+    horizon = horizon || 3;
+    const d0 = new Date(now); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime();
+    const tot = [0, 0, 0, 0, 0, 0, 0];
+    deps.forEach(d => { if (d.x || d.t >= t0 || d.t < t0 - 28 * DAY) return; tot[new Date(d.t).getDay()] += +d.m; });
+    const avgW = tot.map(v => v / 4), avg = tot.reduce((s, v) => s + v, 0) / 28;
+    const today = deps.reduce((s, d) => s + (!d.x && d.t >= t0 && d.t < t0 + DAY ? +d.m : 0), 0);
+    const days = [];
+    const restToday = Math.max(0, avgW[d0.getDay()] - today);
+    days.push({ t: t0, need: restToday, today: true });
+    for (let i = 1; i <= horizon; i++) { const t = t0 + i * DAY; days.push({ t: t, need: avgW[new Date(t).getDay()] }); }
+    return { avg: avg, byWeekday: avgW, days: days, total: days.reduce((s, x) => s + x.need, 0) };
+  }
+
+  /* ---------- Rentabilité d'un agent ---------- */
+  /* Dette moyenne sur la période (intégrale du solde), commission « ma part » encaissée sur la période. */
+  function agentProfit(a, own, range, now) {
+    const c = a.c, from = range[0], to = Math.min(range[1], now), span = Math.max(to - from, DAY);
+    let area = 0, t = from, b = balAt(c, from);
+    c.lines.forEach(l => { if (l.t <= from || l.t > to) return; area += Math.max(0, b) * (l.t - t); t = l.t; b = l.bal; });
+    area += Math.max(0, b) * (to - t);
+    const avgDebt = area / span;
+    const mine = own.reduce((s, o) => s + (!o.x && o.k === 'm' && o.a === a.id && o.t >= range[0] && o.t < range[1] ? +o.mine : 0), 0);
+    const monthly = avgDebt > 0 ? mine / avgDebt * (30 * DAY / span) : 0;
+    return { avgDebt: avgDebt, mine: mine, monthly: monthly };
+  }
+
+  /* ---------- Limite suggérée ---------- */
+  /* 3 jours de dépôts moyens (30 derniers jours), ajustés selon la régularité des paiements. */
+  function suggestLimit(a, deps, pays, now) {
+    const from = now - 30 * DAY;
+    const dep = deps.reduce((s, d) => s + (!d.x && d.a === a.id && d.t >= from && d.t <= now ? +d.m : 0), 0);
+    const pts = pays.filter(p => !p.x && p.k === 'p' && p.a === a.id && p.t >= from).map(p => p.t).sort((x, y) => x - y);
+    let gap = 30; if (pts.length >= 2) gap = (pts[pts.length - 1] - pts[0]) / DAY / (pts.length - 1); else if (pts.length === 1) gap = 15;
+    let f = 1, why = 'paiements réguliers';
+    if (a.c && a.c.late) { f = .7; why = 'en retard en ce moment'; }
+    else if (gap <= 2) { f = 1.25; why = 'paie en moyenne tous les ' + Math.max(1, Math.round(gap)) + ' j'; }
+    else if (gap > 5) { f = .8; why = 'paie en moyenne tous les ' + Math.round(gap) + ' j'; }
+    const base = dep / 30 * 3, lim = Math.round(base * f / 10000) * 10000;
+    return { lim: lim, base: base, avgDay: dep / 30, gap: gap, why: why };
+  }
+
+  /* ---------- Opérations à vérifier (règles simples) ---------- */
+  function anomalies(deps, pays, agents, now, days) {
+    days = days || 7; const from = now - days * DAY, out = [], name = id => (agents[id] && agents[id].n) || '?';
+    const rec = deps.filter(d => !d.x && d.t >= from).sort((x, y) => x.t - y.t);
+    /* même agent, même montant, moins de 10 minutes d'écart */
+    for (let i = 1; i < rec.length; i++) for (let j = i - 1; j >= 0 && rec[i].t - rec[j].t < 600000; j--)
+      if (rec[j].a === rec[i].a && rec[j].m === rec[i].m && (rec[j].c || '') === (rec[i].c || '')) { out.push({ lvl: 'bad', a: rec[i].a, t: rec[i].t, id: rec[i].id, txt: 'Doublon possible : ' + name(rec[i].a) + ', deux dépôts de ' + rec[i].m.toLocaleString('fr-FR').replace(/\s/g, ' ') + ' DA à moins de 10 min' }); break; }
+    /* dépôts fractionnés : 3 dépôts ou plus en 2 heures pour un même agent */
+    const seen = {};
+    rec.forEach((d, i) => { const win = rec.filter(x => x.a === d.a && x.t >= d.t && x.t - d.t <= 7200000); const k = d.a + C0(d.t); if (win.length >= 3 && !seen[k]) { seen[k] = 1; out.push({ lvl: 'warn', a: d.a, t: d.t, txt: 'Dépôts fractionnés : ' + name(d.a) + ', ' + win.length + ' dépôts en 2 h (' + win.reduce((s, x) => s + x.m, 0).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' DA)' }); } });
+    /* heure inhabituelle (minuit à 6 h) */
+    rec.forEach(d => { const h = new Date(d.t).getHours(); if (h < 6) out.push({ lvl: 'warn', a: d.a, t: d.t, id: d.id, txt: 'Dépôt à ' + h + ' h : ' + name(d.a) + ', ' + d.m.toLocaleString('fr-FR').replace(/\s/g, ' ') + ' DA' }); });
+    /* annulations nombreuses par une même personne */
+    const cx = {}; deps.concat(pays).forEach(o => { if (o.x && (o.xt || o.t) >= from) { const k = o.xb || '?'; cx[k] = (cx[k] || 0) + 1; } });
+    Object.keys(cx).forEach(k => { if (cx[k] >= 4) out.push({ lvl: 'warn', t: now, txt: cx[k] + ' annulations en ' + days + ' j par ' + (k === 'o' ? 'l’administrateur' : k === 's' ? 'l’opérateur' : 'inconnu') }); });
+    /* gros dépôt : plus de 3 fois le dépôt moyen de l'agent */
+    const avg = {}, n = {}; deps.forEach(d => { if (d.x || d.t < now - 60 * DAY || d.t >= from) return; avg[d.a] = (avg[d.a] || 0) + d.m; n[d.a] = (n[d.a] || 0) + 1; });
+    rec.forEach(d => { if (n[d.a] >= 5 && d.m > 3 * avg[d.a] / n[d.a]) out.push({ lvl: 'warn', a: d.a, t: d.t, id: d.id, txt: 'Dépôt inhabituel : ' + name(d.a) + ', ' + d.m.toLocaleString('fr-FR').replace(/\s/g, ' ') + ' DA (plus de 3 fois sa moyenne)' }); });
+    return out.sort((x, y) => y.t - x.t);
+  }
+  const C0 = t => String(Math.floor(t / 7200000));
+
+  /* ---------- Objectif mensuel ---------- */
+  function targetProgress(a, deps, now) {
+    const mk = monthKey(now), dep = deps.reduce((s, d) => s + (!d.x && d.a === a.id && monthKey(d.t) === mk ? +d.m : 0), 0);
+    const obj = +a.obj || 0, d = new Date(now), dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    return { obj: obj, dep: dep, pct: obj ? dep / obj : 0, pace: obj ? dep / obj / (d.getDate() / dim) : 0 };
+  }
+
+  /* ---------- Relevé public : reconstitue le solde à partir de la réponse de releve_public ---------- */
+  function publicStatement(r) {
+    const add = r.openT >= r.since ? 0 : (+r.open || 0);
+    let bal = add + (+r.prior.dep || 0) - (+r.prior.pay || 0) + (+r.prior.add || 0);
+    const start = bal, lines = [];
+    if (r.openT >= r.since && r.open) lines.push({ kind: 'open', t: r.openT, m: +r.open });
+    (r.lines || []).forEach(l => lines.push(Object.assign({}, l)));
+    lines.sort((a, b) => a.t - b.t);
+    lines.forEach(l => { const e = l.kind === 'open' ? l.m : effect(l); l.e = e; bal += e; l.bal = bal; });
+    return { start: start, lines: lines, debt: bal };
+  }
+
+  const api = { DAY, parseAmt, dayKey, monthKey, flat, effect, calcAgent, cashSplit, commission, treasury, parseLine, parseTelegram, planImport, parseCsv, csvKind, parseHistory, parseProfit, eposName, eposKey, eposParts, suggest, reconcile, lev, promiseStatus, endOfDay, balAt, riskRank, forecast, agentProfit, suggestLimit, anomalies, targetProgress, publicStatement };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 

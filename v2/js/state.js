@@ -5,7 +5,7 @@ export const S = {
   role: null, local: false, loaded: false, view: 'accueil',
   f: 'all', per: 'jour', q: '', mode: 'agents', showOff: false,
   agents: {}, dep: {}, pay: {}, ver: {}, own: {},
-  D: [], P: [], O: [], V: new Set(), A: [], cfg: {}, HINTS: {}
+  D: [], P: [], O: [], V: new Set(), A: [], cfg: {}, HINTS: {}, PROM: [], CLOS: {}
 };
 /* Contexte d'exécution : stockage, comptes, mode. */
 export const X = {
@@ -35,7 +35,11 @@ export function derive() {
   const gone = id => !!(S.agents[id] && S.agents[id].del);
   S.D = C.flat(S.dep).filter(d => !gone(d.a)).map(d => Object.assign(d, { kind: 'dep' }));
   S.P = C.flat(S.pay).filter(d => !gone(d.a));
-  S.O = C.flat(S.own);
+  /* own : documents mensuels de trésorerie, plus cfg (réglages), prom (promesses) et clos (journées clôturées). */
+  const tx = {}; for (const k in S.own) if (k !== 'prom' && k !== 'clos' && k !== 'cfg') tx[k] = S.own[k];
+  S.O = C.flat(tx);
+  S.PROM = C.flat({ prom: S.own.prom });
+  S.CLOS = (S.own.clos && S.own.clos.o) || {};
   S.cfg = S.own.cfg || {};
   S.HINTS = parseHints(S.cfg.hintsTxt);
   S.V = new Set(); for (const d in S.ver) for (const id in (S.ver[d].o || {})) S.V.add(id);
@@ -43,10 +47,14 @@ export function derive() {
     .sort((x, y) => (x.off ? 1 : 0) - (y.off ? 1 : 0) || y.c.debt - x.c.debt);
 }
 
+/* Journée clôturée : toute modification d'une ligne de ce jour demande un motif. */
+export const closedDay = t => !!S.CLOS[C.dayKey(t)];
+/* Agents permis à l'opérateur (perms.ag vide = tous). */
+export const allowedAg = id => { const ag = !owner() && X.users.op && X.users.op.perms && X.users.op.perms.ag; return !(Array.isArray(ag) && ag.length) || ag.includes(id); };
 export const verified = d => d.imp || d.by === 'o' || S.V.has(d.id);
 export const pending = () => S.D.filter(d => !d.x && !verified(d));
 export const agentName = id => (S.agents[id] && S.agents[id].n) || 'Agent supprimé';
-export const active = () => S.A.filter(a => !a.off);
+export const active = () => S.A.filter(a => !a.off && allowedAg(a.id));
 export const findA = id => S.A.find(x => x.id === id);
 export const bal = n => n < 0 ? 'je lui dois ' + fmtDA(-n) : fmtDA(n);
 const fmtDA = n => Math.round(n).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' DA';

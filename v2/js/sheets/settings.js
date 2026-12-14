@@ -99,8 +99,13 @@ function restore(j) {
 /* Réglages en ligne : comptes opérateurs (table members, fonctions set_operator / remove_operator), mot de passe, déconnexion. */
 function cloudSettings() {
   const sb = X.sb, box = h('div', { class: 'form' }), ops = h('div', { class: 'form' }, h('p', { class: 'hint' }, 'Chargement des comptes…'));
-  const permBoxes = (pre, perms) => PERMS.map(([k, l]) => chk(pre + k, l, perms && perms[k]));
-  const readPerms = pre => { const o = {}; PERMS.forEach(([k]) => { o[k] = $('#' + pre + k).checked ? 1 : 0; }); return o; };
+  const agSel = {};
+  const permBoxes = (pre, perms) => {
+    const sel = agSel[pre] = new Set((perms && Array.isArray(perms.ag)) ? perms.ag : []);
+    return PERMS.map(([k, l]) => chk(pre + k, l, perms && perms[k])).concat([h('span', { class: 'hint' }, 'Agents pour lesquels il peut saisir (aucun choisi = tous) :'),
+      h('div', { class: 'chips' }, S.A.filter(a => !a.off).map(a => h('button', { class: 'chip', 'aria-pressed': String(sel.has(a.id)), onclick: e => { if (sel.has(a.id)) sel.delete(a.id); else sel.add(a.id); e.currentTarget.setAttribute('aria-pressed', String(sel.has(a.id))); } }, a.n)))]);
+  };
+  const readPerms = pre => { const o = {}; PERMS.forEach(([k]) => { o[k] = $('#' + pre + k).checked ? 1 : 0; }); o.ag = Array.from(agSel[pre] || []); return o; };
   async function load() {
     const r = await sb.from('members').select('uid,login,perms,role');
     if (r.error) return ops.replaceChildren(h('p', { class: 'hint bad' }, 'Liste des comptes indisponible.'));
@@ -129,9 +134,45 @@ function cloudSettings() {
       } }, 'Créer le compte opérateur'));
     load();
   }
+  box.append(mfaBox());
   box.append(h('h3', null, 'Mon compte'), F('Nouveau mot de passe', inp('uA', '', { type: 'password', autocomplete: 'new-password' })),
     h('div', { class: 'acts' },
       h('button', { class: 'btn', onclick: async () => { const pw = $('#uA').value; if (pw.length < 6) return toast('6 caractères au minimum.'); const e = (await sb.auth.updateUser({ password: pw })).error; if (!e) $('#uA').value = ''; toast(e ? authMsg(e) : 'Mot de passe changé'); } }, 'Changer mon mot de passe'),
       h('button', { class: 'btn', onclick: async () => { try { await sb.auth.signOut(); } catch (e) {} location.reload(); } }, 'Se déconnecter')));
+  return box;
+}
+
+/* Double authentification (code à 6 chiffres d'une appli comme Google Authenticator), Supabase Auth MFA. */
+function mfaBox() {
+  const sb = X.sb, box = h('div', { class: 'form' }, h('h3', null, 'Double authentification'), h('p', { class: 'hint' }, 'Chargement…'));
+  const head = h('h3', null, 'Double authentification');
+  async function draw() {
+    const f = await sb.auth.mfa.listFactors();
+    const tot = ((f.data && f.data.totp) || []).filter(x => x.status === 'verified');
+    if (tot.length) {
+      box.replaceChildren(head, h('p', { class: 'hint' }, 'Activée : un code de votre appli d’authentification est demandé à chaque connexion.'),
+        h('button', { class: 'btn s d', onclick: () => ask('Désactiver la double authentification ?', 'Désactiver', async () => { const e = (await sb.auth.mfa.unenroll({ factorId: tot[0].id })).error; toast(e ? 'Désactivation refusée : reconnectez-vous avec le code puis réessayez.' : 'Double authentification désactivée'); }, sheetSettings) }, 'Désactiver'));
+      return;
+    }
+    box.replaceChildren(head, h('p', { class: 'hint' }, 'Recommandé pour l’administrateur : même avec votre mot de passe, personne ne peut se connecter sans le code de votre téléphone.'),
+      h('button', { class: 'btn', onclick: enroll }, 'Activer'));
+  }
+  async function enroll() {
+    const old = await sb.auth.mfa.listFactors();
+    for (const x of ((old.data && old.data.all) || []).filter(x => x.status !== 'verified')) await sb.auth.mfa.unenroll({ factorId: x.id });
+    const r = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Mobcash ' + Date.now().toString(36) });
+    if (r.error) return toast('Activation impossible : ' + r.error.message);
+    const id = r.data.id, msg = h('p', { class: 'hint bad' });
+    box.replaceChildren(head, h('p', { class: 'hint' }, '1. Dans Google Authenticator (ou équivalent), ajoutez un compte en scannant ce code, ou tapez la clé.'),
+      h('img', { src: r.data.totp.qr_code, alt: 'QR code', style: 'width:180px;height:180px;background:#fff;border-radius:12px;padding:8px' }),
+      h('p', { class: 'hint n' }, 'Clé : ' + r.data.totp.secret), F('2. Code à 6 chiffres affiché par l’appli', inp('mfC', '', { inputmode: 'numeric', autocomplete: 'one-time-code' })), msg,
+      h('button', { class: 'btn p', onclick: async () => {
+        const c = await sb.auth.mfa.challenge({ factorId: id }); if (c.error) { msg.textContent = c.error.message; return; }
+        const v = await sb.auth.mfa.verify({ factorId: id, challengeId: c.data.id, code: val('mfC') });
+        if (v.error) { msg.textContent = 'Code refusé. Vérifiez l’heure du téléphone et réessayez.'; return; }
+        toast('Double authentification activée'); draw();
+      } }, 'Vérifier et activer'));
+  }
+  draw().catch(() => box.replaceChildren(head, h('p', { class: 'hint' }, 'Indisponible pour le moment.')));
   return box;
 }
