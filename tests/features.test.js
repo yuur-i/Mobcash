@@ -90,3 +90,48 @@ test('publicStatement: rebuilds the balance from the public statement payload', 
   assert.equal(s.start, 12000);
   assert.equal(s.debt, 25000);
 });
+
+/* ---------- Tournée de ramassage ---------- */
+test('treasury: fuel paid from a collector\'s cash comes out of what he holds, not the cash box', () => {
+  const pays = [{ k: 'p', a: 'A', m: 100000, t: 10, col: 'Salim' }];
+  const own = [{ k: 'e', cat: 'veh', m: 3000, t: 20, col: 'Salim' }, { k: 'e', cat: 'veh', m: 2000, t: 30 }, { k: 'h', col: 'Salim', m: 50000, t: 40 }];
+  const t = C.treasury({}, [], pays, own);
+  assert.equal(t.held.Salim, 47000);
+  assert.equal(t.cash, 48000);
+  assert.equal(t.profit.veh, 5000);
+  assert.equal(t.profit.net, -5000);
+});
+
+test('tourPlan keeps late, over-limit and promise-today agents, drops quiet ones', () => {
+  const late = agent('L', { lim: 500000 }, [dep('L', 100000, NOW - 6 * DAY)]);
+  const quiet = agent('Q', { lim: 500000 }, [dep('Q', 50000, NOW - 3600000)]);
+  const paid = agent('P', { lim: 500000 }, [dep('P', 50000, NOW - 9 * DAY)], [pay('P', 50000, NOW - 8 * DAY)]);
+  const prom = agent('R', { lim: 500000 }, [dep('R', 80000, NOW - 3600000)]);
+  const r = C.tourPlan([late, quiet, paid, prom], [{ a: 'R', m: 1, d: C.dayKey(NOW), t: NOW - DAY }], [], NOW);
+  const ids = r.map(x => x.a.id);
+  assert.ok(ids.includes('L')); assert.ok(ids.includes('R'));
+  assert.ok(!ids.includes('Q')); assert.ok(!ids.includes('P'));
+});
+
+test('parseGeo reads coordinates and Google Maps links', () => {
+  assert.deepEqual(C.parseGeo('36.75, 3.06'), { lat: 36.75, lng: 3.06 });
+  assert.deepEqual(C.parseGeo('https://www.google.com/maps/place/X/@36.7012,3.2101,17z'), { lat: 36.7012, lng: 3.2101 });
+  assert.deepEqual(C.parseGeo('https://maps.google.com/?q=36.5,2.9'), { lat: 36.5, lng: 2.9 });
+  assert.equal(C.parseGeo('Bab Ezzouar'), null);
+});
+
+test('routeOrder visits the nearest stop first and puts unlocated stops last', () => {
+  const s = [{ n: 'far', geo: '36.90, 3.40' }, { n: 'none', city: 'Blida' }, { n: 'near', geo: '36.76, 3.06' }];
+  const r = C.routeOrder(s, '36.75, 3.05');
+  assert.deepEqual(r.stops.map(x => x.n), ['near', 'far', 'none']);
+  assert.equal(r.located, 2);
+  const u = C.mapsUrl(r.stops, '36.75, 3.05');
+  assert.match(u, /origin=36\.75%2C3\.05/); assert.match(u, /destination=Blida/); assert.match(u, /waypoints=36\.76%2C3\.06%7C36\.9%2C3\.4/);
+});
+
+test('collectorDay sums one collector\'s day, case-insensitive', () => {
+  const pays = [{ k: 'p', a: 'A', m: 1000, t: 5, col: 'salim' }, { k: 'p', a: 'B', m: 2000, t: 6, col: 'Salim' }, { k: 'p', a: 'B', m: 9, t: 6 }, { k: 'p', a: 'C', m: 7, t: 6, col: 'Salim', x: 1 }];
+  const own = [{ k: 'e', col: 'Salim', m: 300, t: 7 }, { k: 'h', col: 'Salim', m: 2500, t: 8 }];
+  const d = C.collectorDay('Salim', pays, own, 0, 10);
+  assert.deepEqual([d.got, d.n, d.agents, d.exp, d.rem], [3000, 2, 2, 300, 2500]);
+});

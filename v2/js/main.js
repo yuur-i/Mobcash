@@ -9,6 +9,7 @@ import { vAgents } from './views/agents.js';
 import { vCaisse } from './views/caisse.js';
 import { vPlus } from './views/plus.js';
 import { vRapports } from './views/rapports.js';
+import { vTournee } from './views/tournee.js';
 import { sheetAgent } from './sheets/agent.js';
 import { sheetOp } from './sheets/entry.js';
 import { applyState } from './sheets/settings.js';
@@ -20,7 +21,8 @@ const VIEWS = {
   agents: { t: 'Agents', f: vAgents, tab: 'agents' },
   caisse: { t: 'Caisse', f: vCaisse, tab: 'caisse', ok: () => owner() },
   plus: { t: 'Plus', f: vPlus, tab: 'plus' },
-  rapports: { t: 'Rapports', f: vRapports, tab: 'plus', ok: () => can('rep') }
+  rapports: { t: 'Rapports', f: vRapports, tab: 'plus', ok: () => can('rep') },
+  tournee: { t: 'Tournée', f: vTournee, tab: 'plus', ok: () => owner() }
 };
 export function go(v) {
   if (!VIEWS[v] || (VIEWS[v].ok && !VIEWS[v].ok())) v = 'accueil';
