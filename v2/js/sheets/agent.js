@@ -9,6 +9,7 @@ import { pmName, showProof } from './proofs.js';
 import { allLinks, cashierLink } from './links.js';
 import { sheetOp } from './entry.js';
 import { applyRegroup } from './cleanup.js';
+import { paySite } from './site.js';
 
 const fixed = k => k === MAIN || k === GEN;
 
@@ -72,6 +73,7 @@ export function sheetAgent(id, refresh) {
         h('div', { class: 'v ' + (l.e > 0 ? 'pos' : l.e < 0 ? 'neg' : '') }, sgn(l) + num(Math.abs(l.m)), h('small', null, l.bal < 0 ? 'je dois ' + num(-l.bal) : 'reste ' + num(l.bal))),
         l.ph ? h('button', { class: 'btn s', onclick: () => showProof(l.ph) }, 'Preuve') : null,
         owner() && X.cloud && l.kind !== 'open' ? h('button', { class: 'btn s', 'aria-label': 'Historique de la ligne', onclick: () => sheetAudit(l.id) }, 'Historique') : null,
+        owner() && X.cloud && l.kind === 'dep' && !l.x && l.c && Date.now() - l.t < 3 * DAY ? h('button', { class: 'btn s', onclick: () => paySite(l, back) }, 'Payer site') : null,
         okCancel ? h('button', { class: 'btn s d', onclick: () => cancelWithReason(l, back) }, 'Annuler') : null);
     })) : h('p', { class: 'empty' }, 'Aucune opération.')));
   if (refresh) $('#sh').scrollTop = st;

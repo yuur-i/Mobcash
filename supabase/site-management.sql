@@ -1,0 +1,7 @@
+-- Site management (managment.io) <-> Mobcash : copie de référence des objets créés en base le 2026-12-14
+-- (déjà appliqués sur le projet live via migrations site_management_executor, site_management_sync, site_management_app_rpcs).
+-- Tables : site_epos (soldes réels), site_deposits (historique du site), site_sync (état du PC), tg_site_map (noms Mobcash -> n° EPOS).
+-- RPC programme PC (clé tg_settings.site_key) : site_claim, site_done, site_push.
+-- RPC app (propriétaire seulement) : app_site_state(day) -> {sync, epos, recon, pays}, app_site_pay(day, dep_id) -> 'pending' | 'paid' | 'paying' | erreur.
+-- Rapprochement : site_recon(day) (diff > 0 : payé sur le site mais absent de Mobcash ; diff < 0 : dans Mobcash mais pas payé).
+-- Le programme Chrome (Tampermonkey) « mobcash-payeur.user.js » contient la clé : il n'est pas dans ce dépôt public.

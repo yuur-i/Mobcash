@@ -9,6 +9,7 @@ import { regroupPlan, sheetRegroup, dupPlan, sheetDup } from '../sheets/cleanup.
 import { sheetAgentEdit } from '../sheets/agent.js';
 import { sheetCloseDay, sheetAudit } from '../sheets/extra.js';
 import { sheetLang } from '../i18n.js';
+import { sheetSite } from '../sheets/site.js';
 
 const group = (title, ...rows) => { const r = rows.flat().filter(Boolean); return r.length ? [h('p', { class: 'section-title' }, title), h('section', { class: 'card flush' }, h('div', { class: 'rows' }, r))] : null; };
 
@@ -28,6 +29,7 @@ export function vPlus() {
       menuRow('clock', 'Clôture de la journée', S.CLOS[C.dayKey(Date.now())] ? 'Clôturée aujourd’hui' : 'Compter les espèces et figer le jour', sheetCloseDay),
       X.cloud ? menuRow('file', 'Journal des modifications', 'Qui a ajouté, modifié ou annulé quoi', () => sheetAudit()) : null),
     group('Imports',
+      X.cloud ? menuRow('wallet', 'Site management en direct', 'Soldes réels, écarts, payer sur le site', sheetSite) : null,
       menuRow('upload', 'Site management', lm ? 'Dernier dépôt importé : ' + fDT(lm) : 'Deposit history ou Profit report', sheetMgmt, !lm || Date.now() - lm > 36 * 3600000 ? '!' : null, 'bad'),
       menuRow('telegram', 'Groupe Telegram', 'Historique JSON exporté de Telegram Desktop', sheetImport)),
     group('Finances',
