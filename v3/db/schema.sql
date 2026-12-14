@@ -33,7 +33,7 @@ create table v3.utilisateur (
 );
 create table v3.permission (
   utilisateur_id uuid references v3.utilisateur(id) on delete cascade,
-  code           text check (code in ('voir_dettes', 'envoyer_releve', 'annuler_ses_depots', 'voir_rapports')),
+  code           text check (code in ('voir_dettes', 'envoyer_releve', 'annuler_ses_depots', 'voir_rapports', 'encaisser', 'valider_depots')),
   primary key (utilisateur_id, code)
 );
 
@@ -46,6 +46,7 @@ create table v3.agent (
   adresse               text,
   geo_lat               double precision,
   geo_lng               double precision,
+  geo_texte             text,                            -- saisie d'origine (lien Maps ou coordonnées)
   limite                bigint not null default 500000 check (limite >= 0),
   delai_jours           smallint not null default 3 check (delai_jours > 0),
   jour_reglement        smallint check (jour_reglement between 0 and 6),
@@ -63,6 +64,7 @@ create table v3.agent (
   objectif_mensuel      bigint,
   nom_compte_principal  text,
   sans_compte_principal boolean not null default false,
+  extra                 jsonb not null default '{}',     -- champs v2 non repris en colonnes (aucune perte)
   cree_le               timestamptz not null default now()
 );
 create table v3.utilisateur_agent (                       -- agents permis à un opérateur (aucune ligne = tous)
@@ -85,32 +87,37 @@ create table v3.caissier (
   agent_id    text not null references v3.agent(id),
   nom         text not null,
   limite      bigint check (limite >= 0),
-  actif       boolean not null default true,
+  actif       boolean not null default true,             -- false = plus dans la liste de l'agent, gardé pour l'historique
+  ordre       smallint,
   cashdesk_id bigint references v3.site_epos(cashdesk_id),
   cree_le     timestamptz not null default now()
 );
-create unique index caissier_nom_uq on v3.caissier (agent_id, lower(nom));
+create unique index caissier_nom_uq on v3.caissier (agent_id, nom);  -- nom exact, comme la v2
 
-create table v3.alias_compte_site (                       -- intitulé de compte du site -> caissier (ex-« ep » et tg_site_map)
-  cle         text primary key,                          -- eposKey normalisée
-  caissier_id bigint not null references v3.caissier(id),
-  note        text
+create table v3.alias_compte_site (                       -- intitulé de compte du site -> agent / caissier (ex-« ep »)
+  agent_id    text not null references v3.agent(id),
+  cle         text not null,                             -- eposKey normalisée
+  caissier_id bigint references v3.caissier(id),         -- null = compte de l'agent lui-même
+  primary key (agent_id, cle)
 );
 
 -- ---------- Opérations (grand livre) ----------
 create table v3.commission_mensuelle (
-  id             bigint generated always as identity primary key,
+  id             text primary key,
   agent_id       text not null references v3.agent(id),
-  mois           char(7) not null check (mois ~ '^\d{4}-\d{2}$'),
-  depots         bigint not null default 0,
-  retraits       bigint not null default 0,
+  mois           text not null,                          -- AAAA-MM, ou période du rapport du site
+  date_cm        timestamptz not null,
+  depots         bigint,
+  retraits       bigint,
   commission     bigint not null,
   ma_part        bigint not null,
-  part_agent     bigint not null,
-  part_caissiers bigint not null,
+  cote_agent     bigint not null,                        -- commission - ma part (déduite de la dette ou payée en espèces)
+  part_agent     bigint,
   mode           v3.mode_commission not null,
-  cree_le        timestamptz not null default now(),
-  unique (agent_id, mois)
+  source         text,
+  annule_le      timestamptz,
+  extra          jsonb not null default '{}',
+  cree_le        timestamptz not null default now()
 );
 
 create table v3.operation (
@@ -123,21 +130,23 @@ create table v3.operation (
   note             text,
   source           v3.source_saisie not null default 'app',
   saisi_par        uuid references v3.utilisateur(id),   -- null = bot ou import
-  encaisseur_id    uuid references v3.utilisateur(id),   -- espèces ramassées par (tournée)
+  encaisseur_nom   text,                                 -- espèces ramassées par (tournée)
+  encaisseur_id    uuid references v3.utilisateur(id),
   mode_paiement    text,
   reference        text,
   justificatif     text,                                 -- chemin dans le stockage « proofs »
   apres_cloture    boolean not null default false,
   ref_import       text unique,                          -- ex-« mg » (dépôt importé du site)
-  commission_id    bigint references v3.commission_mensuelle(id),
+  commission_id    text references v3.commission_mensuelle(id),
   valide_le        timestamptz,
   valide_par       uuid references v3.utilisateur(id),
   annule_le        timestamptz,
   annule_par       uuid references v3.utilisateur(id),
   annule_par_bot   boolean not null default false,
   motif_annulation text,
+  extra            jsonb not null default '{}',
   cree_le          timestamptz not null default now(),
-  check (type = 'correction' or montant > 0)
+  check (type = 'correction' or montant >= 0)
 );
 create index operation_agent_date on v3.operation (agent_id, date_op);
 create index operation_date on v3.operation (date_op);
@@ -158,7 +167,8 @@ create table v3.promesse (
   source    v3.source_saisie not null default 'app',
   cree_par  uuid references v3.utilisateur(id),
   cree_le   timestamptz not null default now(),
-  annulee_le timestamptz
+  annulee_le timestamptz,
+  extra     jsonb not null default '{}'
 );
 
 create table v3.cloture_jour (
@@ -174,7 +184,8 @@ create table v3.mouvement_tresorerie (
   date_mvt       timestamptz not null,
   montant        bigint,                                 -- dépense, remise
   categorie      v3.categorie_depense,                   -- dépense
-  encaisseur_id  uuid references v3.utilisateur(id),     -- dépense payée avec l'argent ramassé, remise
+  encaisseur_nom text,                                   -- dépense payée avec l'argent ramassé, remise
+  encaisseur_id  uuid references v3.utilisateur(id),
   usdt           numeric(14,2),                          -- recharge
   prix_achat     numeric(10,2),
   taux_credit    numeric(10,2),
@@ -184,10 +195,10 @@ create table v3.mouvement_tresorerie (
   saisi_par      uuid references v3.utilisateur(id),
   annule_le      timestamptz,
   motif_annulation text,
+  extra          jsonb not null default '{}',
   cree_le        timestamptz not null default now(),
-  check (type <> 'recharge_usdt' or (usdt > 0 and prix_achat > 0 and taux_credit > 0)),
-  check (type <> 'depense' or (montant > 0 and categorie is not null)),
-  check (type <> 'remise' or (montant > 0 and encaisseur_id is not null))
+  check (type <> 'depense' or categorie is not null),
+  check (type <> 'remise' or encaisseur_nom is not null)
 );
 
 create table v3.reglage (
@@ -254,7 +265,8 @@ create table v3.tg_groupe (
   rappels     boolean not null default false
 );
 create table v3.tg_confirmateur (
-  tg_user_id     bigint primary key,
+  id             bigint generated always as identity primary key,
+  tg_user_id     bigint unique,                          -- rempli à son premier passage
   tg_username    text unique,
   utilisateur_id uuid references v3.utilisateur(id),
   libelle        text not null
@@ -276,6 +288,7 @@ create table v3.tg_demande (                              -- une ligne reconnue 
   operation_id text references v3.operation(id),
   confirme_par bigint,
   cree_le      timestamptz not null default now(),
+  annule_le    timestamptz,
   primary key (chat_id, message_id, ligne)
 );
 create table v3.tg_carte (
@@ -340,7 +353,7 @@ create table v3.journal_audit (
   uid        uuid,                                       -- null = bot ou système
   table_nom  text not null,
   ligne_id   text not null,
-  action     text not null check (action in ('ajout', 'modif', 'suppression')),
+  action     text not null,
   avant      jsonb,
   apres      jsonb
 );
@@ -359,6 +372,7 @@ create table v3.secret (                                  -- jamais exposé à l
 create function v3.audit() returns trigger language plpgsql security definer set search_path = v3 as $$
 declare k text;
 begin
+  if current_setting('v3.migration', true) = '1' then return coalesce(new, old); end if;
   k := coalesce(to_jsonb(new)->>'id', to_jsonb(old)->>'id', to_jsonb(new)->>'jour', to_jsonb(old)->>'jour', to_jsonb(new)->>'cle', to_jsonb(old)->>'cle', '?');
   insert into v3.journal_audit (uid, table_nom, ligne_id, action, avant, apres)
   values (auth.uid(), tg_table_name, k,
