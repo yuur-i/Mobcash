@@ -111,6 +111,8 @@ begin
         where d.coll = 'agents'
       union select d.id, c2.key from public.docs d, jsonb_each_text(case when jsonb_typeof(d.data->'ctok') = 'object' then d.data->'ctok' else '{}' end) c2
         where d.coll = 'agents'
+      union select d.id, ep2.value from public.docs d, jsonb_each_text(case when jsonb_typeof(d.data->'ep') = 'object' then d.data->'ep' else '{}' end) ep2
+        where d.coll = 'agents' and ep2.value <> ''
     ) x where exists (select 1 from v3.agent where id = x.a)
     on conflict do nothing;
   update v3.caissier c set limite = v3._num(d.data->'cl'->c.nom)
