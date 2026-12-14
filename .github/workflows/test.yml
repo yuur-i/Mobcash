@@ -25,3 +25,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sh v3/db/test/run.sh
+  app-v3:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app-v3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test:core
+      - run: npm run build

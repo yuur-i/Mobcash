@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const C = require('../v2/js/core.js');
+const C = require(process.env.MOBCASH_CORE || '../v2/js/core.js');
 
 const DAY = C.DAY;
 const NOW = Date.UTC(2026, 11, 10, 12);
