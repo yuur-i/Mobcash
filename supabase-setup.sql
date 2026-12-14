@@ -50,6 +50,9 @@ create table if not exists public.docs (
   updated_by uuid default auth.uid(),
   primary key (coll, id)
 );
+-- une base créée par une ancienne version du script n'a pas ces colonnes
+alter table public.docs add column if not exists updated_by uuid default auth.uid();
+alter table public.members add column if not exists created_at timestamptz not null default now();
 create index if not exists docs_updated_at on public.docs (updated_at);
 
 alter table public.members enable row level security;
