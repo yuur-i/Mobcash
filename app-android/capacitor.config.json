@@ -3,7 +3,7 @@
   "appName": "Mobcash",
   "webDir": "www",
   "server": {
-    "url": "https://yuur-i.github.io/Mobcash/v2/",
+    "url": "https://yuur-i.github.io/Mobcash/app/",
     "allowNavigation": ["yuur-i.github.io", "*.supabase.co"],
     "errorPath": "offline.html"
   },

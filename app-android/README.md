@@ -1,6 +1,6 @@
 # Mobcash Android
 
-Petite app Android qui ouvre la v2 en ligne (`https://yuur-i.github.io/Mobcash/v2/`) et lui donne les accès du téléphone :
+Petite app Android qui ouvre la v2 en ligne (`https://yuur-i.github.io/Mobcash/app/`) et lui donne les accès du téléphone :
 notifications, appareil photo, position GPS (aussi écran éteint pour la tournée). Les données restent dans la même base Supabase.
 
 Comme l'app charge la v2 en ligne, vos envois sur GitHub arrivent dans l'app sans réinstaller. Il ne faut une nouvelle APK
