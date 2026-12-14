@@ -8,13 +8,14 @@ import { merge } from '../store.js';
 const KL = { dep: 'Dépôt', p: 'Paiement reçu', w: 'Retrait payé par moi', r: 'Correction', d: 'Je lui dois', o: 'Payé à l’agent' };
 const WITH_CASH = ['dep', 'p', 'd', 'o'];
 
-export function sheetOp(kind, agentId, cash) {
+export function sheetOp(kind, agentId, cash, opts) {
+  opts = opts || {};
   S.sheetAgent = null;
   if (!owner()) kind = 'dep';
   const act = active();
   if (!act.length) { toast('Ajoutez d’abord un agent.'); return; }
   const t0 = localISO(Date.now());
-  const st = { kind: kind || 'dep', a: agentId || act[0].id, c: cash || '', force: false, amt: '', neg: false, more: false, t: t0, note: '', col: '', pr: { pm: 'cash', ref: '', file: null } };
+  const st = { kind: kind || 'dep', a: agentId || act[0].id, c: cash || '', force: false, amt: '', neg: false, more: !!opts.col, t: t0, note: '', col: opts.col || '', pr: { pm: 'cash', ref: '', file: null } };
   const kinds = owner() ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['w', 'Retrait payé'], ['d', 'Je lui dois'], ['o', 'Payé à l’agent'], ['r', 'Correction']] : [['dep', 'Dépôt']];
   const box = h('div', { class: 'form' });
   const sign = k => k === 'dep' || k === 'r' || k === 'o' ? 1 : -1;

@@ -18,6 +18,8 @@ export const PERMS = [['det', 'Voir les dettes et les relevés des agents'], ['r
 export const owner = () => S.role === 'owner';
 export const can = p => owner() || !X.standalone || !!(X.users.op && X.users.op.perms && X.users.op.perms[p]);
 export const opName = () => S.cfg.opName || 'opérateur';
+/* Encaisseur de la tournée de ramassage (par défaut l'opérateur). */
+export const colName = () => S.cfg.colName || S.cfg.opName || 'Encaisseur';
 
 /* Répartition des comptes du site : « compte = Agent / Caissier », une ligne par compte (own/cfg.hintsTxt). */
 export function parseHints(txt) {
