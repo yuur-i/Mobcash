@@ -3,6 +3,7 @@ import { C, h, num, fmt, fD, fDT, sum, icon, card, kpi } from '../lib.js';
 import { S, active, agentName, opName } from '../state.js';
 import { ask } from '../ui.js';
 import { merge } from '../store.js';
+import { showProof } from '../sheets/proofs.js';
 import { sheetTopup, sheetExpense, sheetRecon, sheetHandover } from '../sheets/treasury.js';
 import { sheetMgmt, sheetCommHub } from '../sheets/imports.js';
 
@@ -16,12 +17,13 @@ export function vCaisse() {
 
   const moves = card('Mouvements', ops.length ? h('div', { class: 'rows' }, ops.map(o => {
     let l, v, sub = fDT(o.t) + (o.n ? ' · ' + o.n : '');
-    if (o.k === 't') { l = 'Recharge ' + num(o.usdt) + ' USDT'; v = '+' + num(o.usdt * o.cr); sub += ' · achat ' + o.buy + ', crédité ' + o.cr + ' · gain ' + fmt(o.usdt * (o.cr - o.buy)); }
+    if (o.k === 't') { l = 'Recharge ' + num(o.usdt) + ' USDT'; v = '+' + num(o.usdt * o.cr); sub += ' · achat ' + o.buy + ', crédité ' + o.cr + ' · gain ' + fmt(o.usdt * (o.cr - o.buy)) + (o.ref ? ' · réf. ' + o.ref : ''); }
     else if (o.k === 'h') { l = 'Remise de ' + o.col; v = '+' + num(o.m); }
     else if (o.k === 'e') { l = { sal: 'Salaire ' + opName(), perso: 'Retrait personnel' }[o.cat] || 'Frais'; v = '−' + num(o.m); }
     else if (o.k === 'm') { l = 'Commission ' + o.month + ' · ' + agentName(o.a); v = '+' + num(o.mine); sub += ' · total ' + fmt(o.com) + ' · côté agent ' + fmt(o.side) + (o.mode === 'cash' ? ' en espèces' : ' déduit de sa dette'); }
     else { l = 'Contrôle des soldes'; v = num(o.solde - o.exp); sub += ' · management relevé ' + fmt(o.solde) + ', attendu ' + fmt(o.exp); }
     return h('div', { class: 'row' + (o.x ? ' x' : '') }, h('div', { class: 'g' }, h('b', null, l), h('small', null, sub)), h('div', { class: 'v ' + (v[0] === '−' ? 'pos' : v[0] === '+' ? 'neg' : '') }, v),
+      o.ph ? h('button', { class: 'btn s', onclick: () => showProof(o.ph) }, 'Preuve') : null,
       !o.x && o.k !== 'k' ? h('button', { class: 'btn s d', onclick: () => ask('Annuler « ' + l + ' » ?', 'Annuler la ligne', () => { merge('own', o.day, { o: { [o.id]: { x: 1 } } }); if (o.payId) merge('pay', o.payDay, { o: { [o.payId]: { x: 1 } } }); }) }, 'Annuler') : null);
   })) : h('p', { class: 'empty' }, 'Aucun mouvement de trésorerie.'));
 

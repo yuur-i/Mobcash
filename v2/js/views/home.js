@@ -7,7 +7,8 @@ import { rowAgent } from './agents.js';
 import { sheetOp } from '../sheets/entry.js';
 import { sheetMgmt, sheetCommHub, sheetImport } from '../sheets/imports.js';
 import { regroupPlan, sheetRegroup, dupPlan, sheetDup } from '../sheets/cleanup.js';
-import { sheetAgentEdit } from '../sheets/agent.js';
+import { sheetAgentEdit, sheetAgent } from '../sheets/agent.js';
+import { callList, sheetCloseDay } from '../sheets/extra.js';
 
 const alert = (ic, cls, title, sub, fn) => h('button', { class: 'alert ' + (cls || ''), onclick: fn }, h('span', { class: 'ic' }, icon(ic)), h('div', { class: 'g' }, h('b', null, title), sub ? h('small', null, sub) : null), icon('chev', 'chev'));
 
@@ -45,12 +46,16 @@ export function vAccueil() {
   const pm = prevMonth(), n0 = new Date();
   const miss = n0.getDate() >= 3 ? active().filter(a => S.D.some(o => !o.x && o.a === a.id && C.monthKey(o.t) === pm) && !S.O.some(o => o.k === 'm' && !o.x && o.a === a.id && o.month === pm)).length : 0;
   const plan = regroupPlan(), dups = dupPlan().length;
+  const anom = C.anomalies(S.D, S.P, S.agents, Date.now(), 7).filter(x => x.lvl === 'bad' || x.a).length, fc0 = C.forecast(S.D, Date.now(), 3), fc = { need: fc0.total };
   const alerts = [
     pend ? alert('check', 'warn', pend + ' dépôt(s) à valider', 'Saisis par ' + opName(), sheetPending) : null,
     !lm || Date.now() - lm > 36 * 3600000 ? alert('upload', '', 'Importer du site management', lm ? 'Dernier dépôt importé : ' + fDT(lm) : 'Deposit history ou Profit report', sheetMgmt) : null,
     miss ? alert('percent', '', 'Commissions de ' + pm, miss + ' agent(s) à saisir', sheetCommHub) : null,
     plan.length ? alert('merge', '', plan.length + ' compte(s) à regrouper', 'Ils appartiennent à ' + Array.from(new Set(plan.map(m => m.to))).join(', '), sheetRegroup) : null,
-    dups ? alert('alert', 'bad', dups + ' doublon(s) à nettoyer', 'Même agent ou caissier en double', sheetDup) : null
+    dups ? alert('alert', 'bad', dups + ' doublon(s) à nettoyer', 'Même agent ou caissier en double', sheetDup) : null,
+    n0.getHours() >= 18 && !S.CLOS[C.dayKey(Date.now())] ? alert('clock', '', 'Clôturer la journée', 'Compter les espèces et figer le jour', sheetCloseDay) : null,
+    anom ? alert('alert', 'warn', anom + ' opération(s) à vérifier', 'Doublons possibles, dépôts fractionnés ou inhabituels (7 jours)', () => go('rapports')) : null,
+    fc.need > 0 && S.cfg.masterT && t.master < fc.need ? alert('coin', 'bad', 'Solde management bas', 'Besoin estimé ' + fmt(fc.need) + ' d’ici 3 jours, attendu ' + fmt(t.master) + '. Prévoyez une recharge USDT.', () => go('caisse')) : null
   ].filter(Boolean);
 
   const act = active(), due = act.filter(dueToday), risk = act.filter(a => a.c.over || cOverList(a).length || a.c.late);
@@ -64,6 +69,7 @@ export function vAccueil() {
     alerts.length ? h('div', { class: 'alerts' }, alerts) : null,
     h('div', { class: 'grid2' },
       h('div', { class: 'stack' },
+        callList(id => sheetAgent(id)),
         cardAct('À surveiller (' + risk.length + ')', 'Tous les agents', () => go('agents'),
           risk.length ? h('div', { class: 'rows' }, risk.slice(0, 8).map(a => rowAgent(a))) : h('p', { class: 'empty' }, 'Aucun agent en retard ni hors limite.')),
         due.length ? cardAct('À encaisser aujourd’hui (' + due.length + ')', null, null, h('div', { class: 'rows' }, due.map(a => rowAgent(a)))) : null),

@@ -1,6 +1,7 @@
 /* Saisie rapide au clavier : dépôt, paiement, retrait, je lui dois, payé à l'agent, correction. */
 import { C, $, h, setKids, num, fmt, uid, localISO, F, inp, chipRow } from '../lib.js';
-import { S, owner, can, active, findA, bal, mainName, noMain, cLim } from '../state.js';
+import { S, owner, can, active, findA, bal, mainName, noMain, cLim, closedDay } from '../state.js';
+import { proofFields, withProof } from './proofs.js';
 import { sheet, close, toast, copy } from '../ui.js';
 import { merge } from '../store.js';
 
@@ -13,7 +14,7 @@ export function sheetOp(kind, agentId, cash) {
   const act = active();
   if (!act.length) { toast('Ajoutez d’abord un agent.'); return; }
   const t0 = localISO(Date.now());
-  const st = { kind: kind || 'dep', a: agentId || act[0].id, c: cash || '', force: false, amt: '', neg: false, more: false, t: t0, note: '', col: '' };
+  const st = { kind: kind || 'dep', a: agentId || act[0].id, c: cash || '', force: false, amt: '', neg: false, more: false, t: t0, note: '', col: '', pr: { pm: 'cash', ref: '', file: null } };
   const kinds = owner() ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['w', 'Retrait payé'], ['d', 'Je lui dois'], ['o', 'Payé à l’agent'], ['r', 'Correction']] : [['dep', 'Dépôt']];
   const box = h('div', { class: 'form' });
   const sign = k => k === 'dep' || k === 'r' || k === 'o' ? 1 : -1;
@@ -38,11 +39,12 @@ export function sheetOp(kind, agentId, cash) {
       h('div', { class: 'disp' }, h('small', { id: 'oHead' }), h('b', { id: 'oDisp' }), h('p', { class: 'hint', id: 'oPrev' })),
       h('div', { class: 'pad' }, key('7'), key('8'), key('9'), key('←', 'del', '', 'Effacer'), key('4'), key('5'), key('6'), key('m', 'm', 'km', 'm : millions de centimes'), key('1'), key('2'), key('3'), key('000'),
         st.kind === 'r' ? key('±', '±', '', 'Changer le signe') : key(',', ',', '', 'Virgule'), key('0'), h('button', { class: 'key ok', id: 'oSave', onclick: save }, 'VALIDER')),
-      h('button', { class: 'btn s', style: 'align-self:flex-start', onclick: () => { st.more = !st.more; draw(); } }, st.more ? 'Masquer les options' : 'Date, note' + (st.kind === 'p' ? ', encaisseur' : '')),
+      h('button', { class: 'btn s', style: 'align-self:flex-start', onclick: () => { st.more = !st.more; draw(); } }, st.more ? 'Masquer les options' : 'Date, note' + (st.kind === 'p' ? ', encaisseur, mode, preuve' : owner() ? ', preuve' : '')),
       st.more && st.kind === 'p' ? F('Encaissé par (laisser vide si c’est vous)', h('input', { id: 'oCol', value: st.col, autocomplete: 'off', list: 'colList', placeholder: 'Moi', oninput: e => { st.col = e.target.value.trim(); } })) : null,
       st.more && st.kind === 'p' ? h('datalist', { id: 'colList' }, Array.from(new Set(S.P.filter(x => x.col).map(x => x.col))).map(n => h('option', { value: n }))) : null,
-      st.more ? F('Date et heure', inp('oT', st.t, { type: 'datetime-local', oninput: e => { st.t = e.target.value; } })) : null,
-      st.more ? F('Note', inp('oNote', st.note, { oninput: e => { st.note = e.target.value.trim(); } })) : null);
+      st.more ? F('Date et heure', inp('oT', st.t, { type: 'datetime-local', oninput: e => { st.t = e.target.value; prev(); } })) : null,
+      st.more ? F('Note', inp('oNote', st.note, { oninput: e => { st.note = e.target.value.trim(); prev(); } })) : null,
+      st.more && owner() && ['p', 'o', 'w', 'dep'].includes(st.kind) ? proofFields(st.pr, st.kind !== 'dep', draw) : null);
     box.querySelectorAll('.chips.scroll .chip[aria-pressed="true"]').forEach(e => { const row = e.parentNode; row.scrollLeft = Math.max(0, e.offsetLeft - (row.clientWidth - e.offsetWidth) / 2); });
     prev();
   }
@@ -54,6 +56,11 @@ export function sheetOp(kind, agentId, cash) {
     el.className = 'hint'; btn.disabled = false;
     if (!isFinite(m)) { el.textContent = can('det') ? (a.c.debt < 0 ? 'Actuellement : ' : 'Reste actuel : ') + bal(a.c.debt) + ' · « 5 » puis « m » = 50 000 DA' : '« 5 » puis « m » = 50 000 DA'; btn.disabled = true; return; }
     if (st.kind === 'dep' && noMain(a) && !st.c) { el.className = 'hint bad'; el.textContent = 'Choisissez le caissier qui reçoit ce dépôt.'; btn.disabled = true; return; }
+    const tSel = st.t && st.t !== t0 ? Date.parse(st.t) || Date.now() : Date.now();
+    if (closedDay(tSel)) {
+      if (!owner()) { el.className = 'hint bad'; el.textContent = 'Journée clôturée par l’administrateur : saisie impossible sur ce jour.'; btn.disabled = true; return; }
+      if (st.note.length < 3) { el.className = 'hint bad'; el.textContent = 'Journée clôturée : indiquez le motif dans « Note » (Date, note) pour enregistrer.'; btn.disabled = true; return; }
+    }
     const after = a.c.debt + sign(st.kind) * m;
     el.replaceChildren(...(can('det') ? [after < 0 ? 'après : ' : 'reste après : ', h('b', { class: 'n' }, bal(after))] : ['prêt à valider']));
     const cl = st.kind === 'dep' && st.c ? cLim(a, st.c) : 0, cAfter = (a.c.byCash[st.c] || 0) + m;
@@ -69,8 +76,11 @@ export function sheetOp(kind, agentId, cash) {
     const m = read(); if (!isFinite(m) || $('#oSave').disabled) return;
     const tv = st.t, t = !tv || tv === localISO(Date.now()) || tv === t0 ? Date.now() : (Date.parse(tv) || Date.now()), id = uid(), day = C.dayKey(t), n = st.note;
     const a = findA(st.a), after = a.c.debt + sign(st.kind) * m;
-    if (st.kind === 'dep') merge('dep', day, { o: { [id]: { a: st.a, c: st.c, m: m, t: t, by: owner() ? 'o' : 's', n: n } } });
-    else merge('pay', day, { o: { [id]: Object.assign({ k: st.kind, a: st.a, m: m, t: t, n: n }, st.kind === 'p' && st.col ? { col: st.col } : {}, st.kind !== 'w' && st.kind !== 'r' && st.c ? { c: st.c } : {}) } });
+    const lc = closedDay(t) ? { lc: 1 } : {};
+    withProof(owner() ? st.pr : {}, day, extra => {
+      if (st.kind === 'dep') merge('dep', day, { o: { [id]: Object.assign({ a: st.a, c: st.c, m: m, t: t, by: owner() ? 'o' : 's', n: n }, lc, extra) } });
+      else merge('pay', day, { o: { [id]: Object.assign({ k: st.kind, a: st.a, m: m, t: t, n: n }, st.kind === 'p' && st.col ? { col: st.col } : {}, st.kind !== 'w' && st.kind !== 'r' && st.c ? { c: st.c } : {}, lc, extra) } });
+    });
     const msg = st.kind === 'o' ? 'Payé ' + fmt(m) + ' à ' + a.n + (after < 0 ? ' — Je vous dois encore ' + fmt(-after) : after > 0 ? ' — Reste ' + fmt(after) : ' — Nous sommes à jour')
       : st.kind === 'd' ? 'Je vous dois ' + fmt(m) + (after < 0 ? ' — Total dû : ' + fmt(-after) : ' — Reste ' + fmt(after))
       : st.kind === 'p' ? 'Versé ' + fmt(m) + (after < 0 ? ' — Je vous dois ' + fmt(-after) : ' — Reste ' + fmt(after))

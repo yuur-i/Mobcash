@@ -12,6 +12,7 @@ import { vRapports } from './views/rapports.js';
 import { sheetAgent } from './sheets/agent.js';
 import { sheetOp } from './sheets/entry.js';
 import { applyState } from './sheets/settings.js';
+import './i18n.js';
 
 /* ---------- Navigation ---------- */
 const VIEWS = {

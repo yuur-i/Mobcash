@@ -3,16 +3,17 @@ import { C, $, h, setKids, fmt, uid, sum, prevMonth, F, inp, val, chipRow } from
 import { S, active, findA, opName } from '../state.js';
 import { sheet, close, toast } from '../ui.js';
 import { merge } from '../store.js';
+import { proofFields, withProof } from './proofs.js';
 
 export const ownOp = (op, ok) => merge('own', C.monthKey(op.t), { o: { [uid()]: op } }, ok);
 
 export function sheetTopup() {
-  const last = S.O.filter(o => o.k === 't' && !o.x).pop() || { buy: 270, cr: 280 };
+  const last = S.O.filter(o => o.k === 't' && !o.x).pop() || { buy: 270, cr: 280 }, pr = { pm: 'usdt', ref: '', file: null };
   const prev = () => { const u = +val('tU'), b = +val('tB'), c = +val('tC'); $('#tP').textContent = u > 0 ? 'Coût ' + fmt(u * b) + ' · crédité ' + fmt(u * c) + ' · gain ' + fmt(u * (c - b)) : 'Le coût sort de la caisse, le montant crédité entre sur le compte management.'; };
   sheet('Recharge USDT', h('div', { class: 'form' }, F('Montant en USDT', inp('tU', '', { type: 'number', class: 'amt', inputmode: 'decimal', oninput: prev })),
     h('div', { class: 'two' }, F('Prix d’achat (DA par USDT)', inp('tB', last.buy, { type: 'number', step: '0.01', oninput: prev })), F('Taux crédité par 1xbet', inp('tC', last.cr, { type: 'number', step: '0.01', oninput: prev }))),
-    h('p', { class: 'hint', id: 'tP' }), F('Note', inp('tN')),
-    h('button', { class: 'btn p', onclick: () => { const u = +val('tU'), b = +val('tB'), c = +val('tC'); if (!(u > 0 && b > 0 && c > 0)) return toast('Renseignez les trois montants.'); ownOp({ k: 't', usdt: u, buy: b, cr: c, t: Date.now(), n: val('tN') }, 'Recharge enregistrée'); close(); } }, 'Enregistrer')));
+    h('p', { class: 'hint', id: 'tP' }), F('Note', inp('tN')), proofFields(pr, false),
+    h('button', { class: 'btn p', onclick: () => { const u = +val('tU'), b = +val('tB'), c = +val('tC'), now = Date.now(), n = val('tN'); if (!(u > 0 && b > 0 && c > 0)) return toast('Renseignez les trois montants.'); withProof(pr, C.dayKey(now), x => { delete x.pm; ownOp(Object.assign({ k: 't', usdt: u, buy: b, cr: c, t: now, n: n }, x), 'Recharge enregistrée'); }); close(); } }, 'Enregistrer')));
   prev();
 }
 

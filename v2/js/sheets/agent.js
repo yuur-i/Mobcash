@@ -1,10 +1,12 @@
 /* Fiche agent : situation, caissiers, relevé, modification. */
 import { C, $, h, setKids, num, fmt, fD, fDT, uid, range, inR, sum, DAY, JOURS, KIND, MAIN, GEN, nk, card, F, inp, val, icon, chipRow } from '../lib.js';
-import { S, owner, can, verified, findA, state, mainName, cName, cLim, cOver, cOverList } from '../state.js';
+import { S, X, owner, can, verified, findA, state, mainName, cName, cLim, cOver, cOverList } from '../state.js';
 import { sheet, close, ask, toast, copy, saveFile } from '../ui.js';
 import { write, merge, put, after, done, mergeDays } from '../store.js';
 import { derive } from '../state.js';
-import { cancelOp } from './ops.js';
+import { cancelWithReason, promisesCard, sheetAudit } from './extra.js';
+import { pmName, showProof } from './proofs.js';
+import { statementLink } from './links.js';
 import { sheetOp } from './entry.js';
 import { applyRegroup } from './cleanup.js';
 
@@ -21,7 +23,7 @@ export function sheetAgent(id, refresh) {
     sheet(a.n, h('button', { class: 'btn p', onclick: () => sheetOp('dep', id) }, icon('plus'), 'Nouveau dépôt'),
       card('Mes dépôts pour cet agent', mine.length ? h('div', { class: 'rows' }, mine.map(l => h('div', { class: 'row' + (l.x ? ' x' : '') },
         h('div', { class: 'g' }, h('b', null, 'Dépôt' + (l.c ? ' · ' + l.c : '')), h('small', null, fDT(l.t) + (l.x ? ' · annulé' : verified(l) ? ' · validé' : ' · à vérifier'))), h('div', { class: 'v' }, num(l.m)),
-        !l.x && !verified(l) && can('ann') ? h('button', { class: 'btn s d', onclick: () => ask('Annuler ce dépôt de ' + fmt(l.m) + ' ?', 'Annuler la ligne', () => cancelOp(Object.assign({ kind: 'dep' }, l)), back) }, 'Annuler') : null))) : h('p', { class: 'empty' }, 'Aucun dépôt.')));
+        !l.x && !verified(l) && can('ann') ? h('button', { class: 'btn s d', onclick: () => cancelWithReason(Object.assign({ kind: 'dep' }, l), back) }, 'Annuler') : null))) : h('p', { class: 'empty' }, 'Aucun dépôt.')));
     if (refresh) sh.scrollTop = st; return;
   }
 
@@ -56,18 +58,32 @@ export function sheetAgent(id, refresh) {
       owner() && c.debt < 0 ? h('button', { class: 'btn', onclick: () => sheetOp('o', id) }, 'Payer l’agent') : null,
       owner() && c.debt >= 0 ? h('button', { class: 'btn', onclick: () => sheetOp('d', id) }, 'Je lui dois') : null,
       can('rel') ? h('button', { class: 'btn', onclick: () => sheetStatement(id) }, 'Relevé') : null,
+      owner() && X.cloud ? h('button', { class: 'btn', onclick: () => statementLink(id) }, 'Lien de relevé') : null,
       owner() ? h('button', { class: 'btn', onclick: () => sheetAgentEdit(id) }, 'Modifier') : null),
+    owner() ? targetRow(a) : null,
     cashiersCard(a, byC),
+    owner() ? promisesCard(a, back) : null,
     card('Relevé', lines.length ? h('div', { class: 'rows' }, lines.map(l => {
       const okCancel = l.kind !== 'open' && !l.x && (owner() || (can('ann') && l.kind === 'dep' && l.by === 's' && !verified(l)));
       return h('div', { class: 'row' + (l.x ? ' x' : '') },
         h('div', { class: 'g' }, h('b', null, who(l)),
-          h('small', null, fDT(l.t) + (l.kind === 'dep' && !l.x && !verified(l) ? ' · à vérifier' : '') + (l.col ? ' · encaissé par ' + l.col : '') + (l.n ? ' · ' + l.n : '') + (l.x ? ' · annulé' : '')),
+          h('small', null, fDT(l.t) + (l.kind === 'dep' && !l.x && !verified(l) ? ' · à vérifier' : '') + (l.col ? ' · encaissé par ' + l.col : '') + (l.pm ? ' · ' + pmName(l.pm) : '') + (l.ref ? ' · réf. ' + l.ref : '') + (l.n ? ' · ' + l.n : '') + (l.x ? ' · annulé' + (l.xr ? ' : ' + l.xr : '') : '') + (l.lc ? ' · après clôture' : '')),
           cBal[l.id] ? h('small', { class: 'cb' }, 'solde ' + cName(a, cBal[l.id].k) + ' : ' + (cBal[l.id].v < 0 ? '−' : '') + num(Math.abs(cBal[l.id].v))) : null),
         h('div', { class: 'v ' + (l.e > 0 ? 'pos' : l.e < 0 ? 'neg' : '') }, sgn(l) + num(Math.abs(l.m)), h('small', null, l.bal < 0 ? 'je dois ' + num(-l.bal) : 'reste ' + num(l.bal))),
-        okCancel ? h('button', { class: 'btn s d', onclick: () => ask('Annuler cette ligne de ' + fmt(l.m) + ' ? Elle reste visible, barrée, dans le relevé.', 'Annuler la ligne', () => cancelOp(l), back) }, 'Annuler') : null);
+        l.ph ? h('button', { class: 'btn s', onclick: () => showProof(l.ph) }, 'Preuve') : null,
+        owner() && X.cloud && l.kind !== 'open' ? h('button', { class: 'btn s', 'aria-label': 'Historique de la ligne', onclick: () => sheetAudit(l.id) }, 'Historique') : null,
+        okCancel ? h('button', { class: 'btn s d', onclick: () => cancelWithReason(l, back) }, 'Annuler') : null);
     })) : h('p', { class: 'empty' }, 'Aucune opération.')));
   if (refresh) $('#sh').scrollTop = st;
+}
+
+/* Objectif mensuel de dépôts (fixé dans « Modifier »). */
+function targetRow(a) {
+  if (!a.obj) return null;
+  const p = C.targetProgress(a, S.D, Date.now());
+  return h('section', { class: 'card' }, h('div', { class: 'sec-h' }, h('h2', null, 'Objectif du mois'), h('span', { class: 'pill ' + (p.pct >= 1 ? 'ok' : p.pace >= 1 ? 'ok' : p.pace >= .8 ? 'warn' : 'bad') }, Math.round(p.pct * 100) + ' %')),
+    h('div', { class: 'split' }, h('span', { class: p.pct >= 1 ? 'ok' : 'warn', style: 'flex:' + Math.max(1, Math.min(100, Math.round(p.pct * 100))) }), p.pct < 1 ? h('span', { style: 'flex:' + Math.max(1, 100 - Math.round(p.pct * 100)) }) : null),
+    h('p', { class: 'meta' }, fmt(p.dep) + ' sur ' + fmt(p.obj) + (p.pct >= 1 ? ' · objectif atteint' + (a.bonus ? ', bonus ' + fmt(a.bonus) : '') : p.pace >= 1 ? ' · en avance sur le rythme' : ' · en retard sur le rythme')));
 }
 
 function cashiersCard(a, byC) {
@@ -113,6 +129,7 @@ export function sheetAgentEdit(id) {
     h('h3', null, 'Crédit'),
     h('div', { class: 'two' }, F('Limite de dette', inp('aLim', a.lim, { inputmode: 'text' })), F('Alerte sans paiement (jours)', inp('aDays', a.days, { type: 'number', min: 1 }))),
     h('div', { class: 'two' }, F('Jour de règlement', sel('aJour', a.jour, [['', 'Aucun']].concat(JOURS.map((j, i) => [i, j])))), F('Dépassement de limite', sel('aOvr', a.ovr ? 1 : 0, [[0, 'Bloqué'], [1, 'Autorisé']]))),
+    h('div', { class: 'two' }, F('Objectif de dépôts du mois (DA, facultatif)', inp('aObj', a.obj || '', { inputmode: 'text', placeholder: 'ex. 3000000' })), F('Bonus si atteint (DA)', inp('aBonus', a.bonus || '', { inputmode: 'text' }))),
     h('h3', null, 'Commission mensuelle'),
     h('div', { class: 'two' }, F('Taux sur dépôts (%)', inp('aRd', a.rd, { type: 'number', step: '0.1' })), F('Taux sur retraits (%)', inp('aRw', a.rw, { type: 'number', step: '0.1' }))),
     h('div', { class: 'two' }, F('Ma part (%)', inp('aMine', a.mine, { type: 'number' })), F('Part de l’agent (%)', inp('aHis', a.his, { type: 'number', placeholder: 'le reste' }))),
@@ -129,6 +146,8 @@ export function sheetAgentEdit(id) {
         lim: isFinite(lim) ? lim : 0, days: +val('aDays') || 3, jour: val('aJour'), ovr: +val('aOvr') ? 1 : 0,
         rd: +val('aRd') || 0, rw: +val('aRw') || 0, mine: +val('aMine') || 0, mode: val('aMode') });
       if (val('aHis') !== '') doc.his = +val('aHis'); else delete doc.his;
+      const obj = C.parseAmt(val('aObj') || '0').v, bonus = C.parseAmt(val('aBonus') || '0').v;
+      if (obj > 0) doc.obj = obj; else delete doc.obj; if (bonus > 0) doc.bonus = bonus; else delete doc.bonus;
       doc.nm = +val('aNm') ? 1 : 0; doc.mn = doc.nm || val('aMn') === MAIN ? '' : val('aMn');
       if (id) doc.off = +val('aOff') ? 1 : 0;
       const oRaw0 = val('aOpen').trim(), oNeg = /^[-−]/.test(oRaw0), oRaw = oRaw0.replace(/^[-−]\s*/, ''), o = (oNeg ? -1 : 1) * C.parseAmt(oRaw || '0').v;

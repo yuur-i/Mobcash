@@ -3,6 +3,8 @@
 import { X } from './state.js';
 import { note, toast, setSync } from './ui.js';
 
+function showQueue(n) { const e = document.getElementById('queue'); if (!e) return; e.textContent = n ? n + ' saisie(s) en attente d’envoi (hors ligne)' : ''; e.hidden = !n; }
+
 function deep(a, b) { const o = Object.assign({}, a); for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) ? deep(o[k] || {}, b[k]) : b[k]; return o; }
 
 export function mkLocal() {
@@ -40,8 +42,26 @@ export function mkSupa() {
   const sb = X.sb, cache = {}, subs = {}; let last = '', loaded = false, busy = false;
   const fire = c => subs[c] && subs[c](cache[c] || {});
   const take = rows => { const ch = {}; rows.forEach(r => { if (!r || !r.coll) return; (cache[r.coll] = cache[r.coll] || {})[r.id] = r.data || {}; ch[r.coll] = 1; if (r.updated_at && r.updated_at > last) last = r.updated_at; }); return ch; };
+  /* File hors ligne : une saisie faite sans réseau est gardée sur le téléphone puis envoyée au retour du réseau.
+     merge_doc est une fusion : renvoyer deux fois la même saisie ne crée pas de doublon. */
+  const QK = 'mobcash-queue';
+  const qGet = () => { try { return JSON.parse(localStorage.getItem(QK)) || []; } catch (e) { return []; } };
+  const qSet = q => { try { if (q.length) localStorage.setItem(QK, JSON.stringify(q)); else localStorage.removeItem(QK); } catch (e) {} showQueue(q.length); };
+  const offline = e => !navigator.onLine || /fetch|network|load failed|timeout/i.test(String((e && (e.message || e.details)) || ''));
+  async function flush() {
+    let q = qGet(); if (!q.length) return;
+    while (q.length) {
+      const it = q[0], r = await sb.rpc(it.f === 'put' ? 'put_doc' : 'merge_doc', it.f === 'put' ? { p_coll: it.c, p_id: it.id, p_data: it.d } : { p_coll: it.c, p_id: it.id, p_patch: it.d });
+      if (r.error && offline(r.error)) break;
+      if (r.error) toast('Une saisie faite hors ligne a été refusée par la base.');
+      q.shift(); qSet(q);
+    }
+    if (!q.length) toast('Saisies hors ligne envoyées');
+  }
+  const queue = (f, c, id, d) => { const q = qGet(); q.push({ f: f, c: c, id: id, d: d, at: Date.now() }); qSet(q); toast('Hors ligne : gardé sur ce téléphone, envoi automatique au retour du réseau.'); };
   async function pull() {
     if (busy) return; busy = true;
+    try { await flush(); } catch (e) {}
     try {
       const since = last; let from = 0; const ch = {};
       for (;;) {
@@ -58,7 +78,7 @@ export function mkSupa() {
     }
     busy = false;
   }
-  pull(); setInterval(pull, 25000);
+  showQueue(qGet().length); pull(); setInterval(pull, 25000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
   window.addEventListener('online', pull);
   window.addEventListener('offline', () => setSync('off', 'Hors ligne'));
@@ -66,8 +86,16 @@ export function mkSupa() {
   const err = e => ({ code: e && (e.code === '42501' || e.code === 'PGRST301') ? 'invalid_argument' : 'unavailable', message: e && e.message });
   return {
     sub(c, cb) { subs[c] = cb; if (loaded) fire(c); },
-    async merge(c, id, patch) { const r = await sb.rpc('merge_doc', { p_coll: c, p_id: id, p_patch: patch }); if (r.error) throw err(r.error); take([{ coll: c, id: id, data: r.data }]); fire(c); },
-    async put(c, id, doc) { const r = await sb.rpc('put_doc', { p_coll: c, p_id: id, p_data: doc }); if (r.error) throw err(r.error); take([{ coll: c, id: id, data: r.data }]); fire(c); }
+    async merge(c, id, patch) {
+      let r; try { r = await sb.rpc('merge_doc', { p_coll: c, p_id: id, p_patch: patch }); } catch (e) { r = { error: e }; }
+      if (r.error && offline(r.error)) { queue('merge', c, id, patch); (cache[c] = cache[c] || {})[id] = deep(cache[c][id] || {}, patch); fire(c); return; }
+      if (r.error) throw err(r.error); take([{ coll: c, id: id, data: r.data }]); fire(c);
+    },
+    async put(c, id, doc) {
+      let r; try { r = await sb.rpc('put_doc', { p_coll: c, p_id: id, p_data: doc }); } catch (e) { r = { error: e }; }
+      if (r.error && offline(r.error)) { queue('put', c, id, doc); (cache[c] = cache[c] || {})[id] = doc; fire(c); return; }
+      if (r.error) throw err(r.error); take([{ coll: c, id: id, data: r.data }]); fire(c);
+    }
   };
 }
 

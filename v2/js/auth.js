@@ -61,6 +61,7 @@ export async function cloudLogin() {
   for (;;) {
     let sess = null; try { sess = (await sb.auth.getSession()).data.session; } catch (e) {}
     if (!sess) { await cloudForm(); continue; }
+    if (!(await mfaGate())) continue;
     const w = await sb.rpc('whoami');
     if (w.error) { await waitClick('Réessayer', 'La base n’est pas encore prête ou Internet est coupé. Si c’est la première installation, collez le script « supabase-setup.sql » dans Supabase, SQL Editor, puis touchez Réessayer.', 'Base non prête'); continue; }
     if (w.data) return w.data;
@@ -97,5 +98,27 @@ function cloudForm() {
         F('Mot de passe', inp('lP', '', { type: 'password', autocomplete: first ? 'new-password' : 'current-password' })), msg,
         first ? h('button', { class: 'btn p', onclick: () => go(true) }, 'Créer le compte administrateur') : null,
         h('button', { class: first ? 'btn' : 'btn p', onclick: () => go(false) }, 'Se connecter')));
+  });
+}
+
+/* Si la double authentification est activée, demande le code avant d'ouvrir l'application. */
+async function mfaGate() {
+  const sb = X.sb;
+  let a; try { a = (await sb.auth.mfa.getAuthenticatorAssuranceLevel()).data; } catch (e) { return true; }
+  if (!a || a.nextLevel !== 'aal2' || a.currentLevel === 'aal2') return true;
+  const f = await sb.auth.mfa.listFactors(), tot = ((f.data && f.data.totp) || []).filter(x => x.status === 'verified')[0];
+  if (!tot) return true;
+  return new Promise(res => {
+    const msg = h('p', { class: 'hint bad' });
+    const go = async () => {
+      const c = await sb.auth.mfa.challenge({ factorId: tot.id }); if (c.error) { msg.textContent = c.error.message; return; }
+      const v = await sb.auth.mfa.verify({ factorId: tot.id, challengeId: c.data.id, code: val('lC') });
+      if (v.error) { msg.textContent = 'Code refusé. Réessayez avec le code affiché maintenant.'; return; }
+      res(true);
+    };
+    screen('Code de vérification', 'Ouvrez votre appli d’authentification et tapez le code Mobcash.', h('section', { class: 'card form', onkeydown: e => { if (e.key === 'Enter') go(); } },
+      F('Code de vérification', inp('lC', '', { inputmode: 'numeric', autocomplete: 'one-time-code' })), msg,
+      h('button', { class: 'btn p', onclick: go }, 'Vérifier'),
+      h('button', { class: 'btn', onclick: async () => { try { await sb.auth.signOut(); } catch (e) {} res(false); } }, 'Se déconnecter')));
   });
 }
