@@ -1,15 +1,17 @@
 /* Site management en direct : soldes réels, état du PC, écarts site ↔ Mobcash, paiement sur le site.
    Les données viennent du programme « Mobcash Payeur » installé dans Chrome sur le PC du propriétaire
    (copie toutes les 5 min). Le paiement passe par la même file que le bot Telegram. */
-import { C, h, num, fmt, fD, fTime, card, kpi, chipRow } from '../lib.js';
+import { C, h, num, fmt, fD, fTime, uid, card, kpi, chipRow } from '../lib.js';
 import { S, X, owner, agentName } from '../state.js';
 import { sheet, toast, ask } from '../ui.js';
+import { merge, after } from '../store.js';
 
 const ago = t => { const m = Math.round((Date.now() - new Date(t).getTime()) / 60000); return m < 1 ? 'à l’instant' : m < 60 ? 'il y a ' + m + ' min' : 'il y a ' + Math.round(m / 60) + ' h'; };
 const PAY_TXT = { pending: 'en attente du PC', paying: 'paiement en cours', paid: 'payé sur le site', error: 'échec' };
 const PAY_ERR = {
   introuvable: 'Dépôt introuvable.', annule: 'Ce dépôt est annulé.', sans_caissier: 'Ce dépôt n’a pas de caissier : impossible de savoir qui payer.',
-  caissier_inconnu: 'Ce caissier n’existe pas sur le site (ou porte un autre nom).'
+  caissier_inconnu: 'Ce caissier n’existe pas sur le site (ou porte un autre nom).',
+  montant: 'Montant invalide.', plafond: 'Montant au-dessus du plafond autorisé pour un paiement sur le site.'
 };
 
 let day = 'jour', last = null;
@@ -24,6 +26,46 @@ export function paySite(d, back) {
     if (PAY_ERR[s]) return toast(PAY_ERR[s]);
     toast(s === 'paid' ? 'Déjà payé sur le site.' : s === 'paying' ? 'Paiement déjà en cours.' : 'Envoyé au PC : paiement dans les 15 secondes si le site est ouvert.');
   }, back);
+}
+
+/* Caissier Mobcash (agent + nom) qui correspond à un caissier du site. */
+function mobcashFor(e) {
+  const k = C.eposKey(e.name), names = new Set([k]);
+  (last && last.map || []).forEach(m => { if (+m.id === +e.id) names.add(C.eposKey(m.cashier)); });
+  for (const a of S.A) {
+    if (a.del) continue;
+    const c = (a.cash || []).find(n => names.has(C.eposKey(n)));
+    if (c) return { a, c };
+  }
+  const hint = S.HINTS[k];
+  if (hint) { const a = S.A.find(x => C.eposKey(x.n) === C.eposKey(hint[0])); if (a && hint[1]) return { a, c: hint[1] }; }
+  return null;
+}
+
+/* Saisie d'un montant à côté d'un caissier du site : dépôt Mobcash + paiement sur le site. */
+function payEpos(e, raw, back) {
+  const p = C.parseAmt(String(raw || '').trim().replace(/\s/g, '')), m = Math.round(p.v);
+  if (!isFinite(m) || m <= 0) return toast('Tapez un montant (ex. 50000 ou 5m).');
+  const mc = mobcashFor(e);
+  if (mc) {
+    ask('Payer ' + fmt(m) + ' à ' + e.name + ' sur le site ? C’est aussi enregistré comme dépôt de ' + mc.a.n + ' › ' + mc.c + ' dans Mobcash. L’argent part réellement du compte master.', 'Payer sur le site', () => {
+      const t = Date.now(), id = uid(), dd = C.dayKey(t);
+      merge('dep', dd, { o: { [id]: { a: mc.a.id, c: mc.c, m, t, by: 'o', n: 'Payé depuis Site en direct' } } });
+      after(async () => {
+        let r; try { r = await X.sb.rpc('app_site_pay', { p_day: dd, p_dep_id: id }); } catch (er) { r = { error: er }; }
+        if (r.error) return toast('Dépôt enregistré, mais l’envoi au PC a échoué : utilisez « Payer sur le site » dans la liste.');
+        toast(PAY_ERR[r.data] || 'Dépôt enregistré et envoyé au PC : paiement dans les 15 secondes si le site est ouvert.');
+        setTimeout(sheetSite, 1500);
+      });
+    }, back);
+  } else {
+    ask(e.name + ' n’est relié à aucun agent Mobcash. Payer ' + fmt(m) + ' sur le site seulement ? Ce paiement ne sera pas compté dans les dettes Mobcash.', 'Payer sur le site', async () => {
+      let r; try { r = await X.sb.rpc('app_site_pay_direct', { p_epos: e.id, p_amount: m }); } catch (er) { r = { error: er }; }
+      if (r.error) return toast('Demande refusée.');
+      toast(PAY_ERR[r.data] || (r.data === 'pending' ? 'Envoyé au PC : paiement dans les 15 secondes si le site est ouvert.' : 'Paiement déjà en cours pour ce montant.'));
+      setTimeout(sheetSite, 1500);
+    }, back);
+  }
 }
 
 export async function sheetSite() {
@@ -76,8 +118,15 @@ function render(iso) {
         h('div', { class: 'v' }, num(o.m)),
         !p || p.status === 'error' ? h('button', { class: 'btn s p', onclick: () => paySite(o, back) }, p ? 'Re-payer' : 'Payer sur le site') : null);
     })) : h('p', { class: 'empty' }, 'Aucun dépôt ce jour-là.')),
-    card('Soldes des caissiers sur le site', cash.length ? h('div', { class: 'rows' }, cash.map(e => h('div', { class: 'row' },
-      h('div', { class: 'g' }, h('b', null, e.name), h('small', null, 'n° ' + e.id)), h('div', { class: 'v' }, num(e.balance)))))
-      : h('p', { class: 'empty' }, 'Pas encore de données.')),
+    card('Caissiers sur le site · payer un montant', cash.length ? h('div', { class: 'rows' }, cash.map(e => {
+      const mc = mobcashFor(e), lastPay = pays.find(p => p.cashier && (C.eposKey(p.cashier) === C.eposKey(e.name) || (mc && p.cashier === mc.c)));
+      const box = h('input', { class: 'in', type: 'text', inputmode: 'numeric', placeholder: 'Montant', autocomplete: 'off', style: 'width:110px;flex:none',
+        onkeydown: ev => { if (ev.key === 'Enter') payEpos(e, box.value, back); } });
+      return h('div', { class: 'row', style: 'flex-wrap:wrap' },
+        h('div', { class: 'g' }, h('b', null, e.name),
+          h('small', null, 'Solde ' + num(e.balance) + ' · ' + (mc ? mc.a.n : 'pas relié à Mobcash')
+            + (lastPay ? ' · dernier : ' + num(lastPay.amount) + ' ' + PAY_TXT[lastPay.status] : ''))),
+        box, h('button', { class: 'btn s p', onclick: () => payEpos(e, box.value, back) }, 'Payer'));
+    })) : h('p', { class: 'empty' }, 'Pas encore de données.')),
     h('p', { class: 'hint' }, 'Données copiées du site par le programme installé dans Chrome sur votre PC. Un « Re-payer » ne se fait qu’après avoir vérifié le « Deposit history » du site.'));
 }
