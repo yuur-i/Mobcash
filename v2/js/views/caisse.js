@@ -1,11 +1,12 @@
 /* Caisse (administrateur) : capital, espèces, compte management, mouvements. */
 import { C, h, num, fmt, fD, fDT, sum, icon, card, kpi } from '../lib.js';
-import { S, active, agentName, opName } from '../state.js';
+import { S, X, active, agentName, opName } from '../state.js';
 import { ask } from '../ui.js';
 import { merge } from '../store.js';
 import { showProof } from '../sheets/proofs.js';
 import { sheetTopup, sheetExpense, sheetRecon, sheetHandover } from '../sheets/treasury.js';
 import { sheetMgmt, sheetCommHub } from '../sheets/imports.js';
+import { sheetSite } from '../sheets/site.js';
 
 export function vCaisse() {
   const t = C.treasury(S.cfg, S.D, S.P, S.O), act = active(), debt = sum(act, a => Math.max(0, a.c.debt));
@@ -36,7 +37,7 @@ export function vCaisse() {
       kpi('Dernier contrôle', lastK ? fD(lastK.t) + ' · écart ' + num(lastK.solde - lastK.exp) : 'jamais')),
     !S.cfg.masterT ? h('p', { class: 'note on' }, 'Premier pas : « Contrôler les soldes » pour indiquer le solde actuel du compte management et les espèces en caisse.') : null,
     h('div', { class: 'acts grid' }, action('coin', 'Recharge USDT', sheetTopup, true), action('check', 'Contrôler les soldes', sheetRecon, true),
-      action('upload', 'Importer du site', sheetMgmt), action('percent', 'Commissions', sheetCommHub), action('wallet', 'Dépense ou salaire', sheetExpense)),
+      X.cloud ? action('wallet', 'Site en direct', sheetSite, true) : null, action('upload', 'Importer du site', sheetMgmt), action('percent', 'Commissions', sheetCommHub), action('wallet', 'Dépense ou salaire', sheetExpense)),
     h('div', { class: 'grid2' },
       moves,
       heldL.length ? card('Espèces chez les encaisseurs', h('div', { class: 'rows' }, heldL.map(k => h('div', { class: 'row' },
