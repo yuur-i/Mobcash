@@ -1,0 +1,138 @@
+/* Mobcash Auto : injecté par l'app Android dans chaque page de managment.io.
+   1) Page de connexion : remplit identifiant + mot de passe, puis le code Reddy fourni par l'app.
+   2) Connecté : payeur (même logique que le script Tampermonkey v2.0 du PC). */
+(function () {
+  'use strict';
+  if (window.__mobcashAuto) return; window.__mobcashAuto = true;
+  const N = window.MobcashNative;
+  if (!N) return;
+  const cfg = JSON.parse(N.config() || '{}');
+  const say = (t) => { try { N.status(String(t)); } catch (_) {} console.log('[MobcashAuto]', t); };
+
+  const visible = (el) => !!(el && el.offsetParent !== null && !el.disabled && el.type !== 'hidden');
+  const fill = (el, v) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    el.focus(); setter.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const submit = (el) => {
+    const form = el.form;
+    const btn = (form || document).querySelector('button[type=submit], input[type=submit], button:not([type])');
+    if (btn && visible(btn)) btn.click(); else if (form && form.requestSubmit) form.requestSubmit();
+    else el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
+  };
+  const codeInput = () => {
+    const ins = [...document.querySelectorAll('input')].filter(visible).filter((i) => !/password|checkbox|radio|submit|button/.test(i.type));
+    return ins.find((i) => i.autocomplete === 'one-time-code' || /code|otp|2fa|token|pin/i.test((i.name || '') + (i.id || '') + (i.placeholder || ''))) ||
+      (ins.length === 1 && !document.querySelector('input[type=password]') ? ins[0] : null);
+  };
+
+  /* ---------- Connexion ---------- */
+  window.__mcFillCode = (code) => {
+    const el = codeInput();
+    if (!el) return say('champ du code introuvable');
+    fill(el, code); setTimeout(() => submit(el), 300); say('code envoyé au site');
+  };
+  function loginStep() {
+    const pw = [...document.querySelectorAll('input[type=password]')].find(visible);
+    if (pw) {
+      if (!cfg.user || !cfg.pass) { say('page de connexion : identifiant non enregistré dans Mobcash Auto'); return true; }
+      const txt = [...document.querySelectorAll('input')].filter(visible).filter((i) => /^(text|email|tel|)$/.test(i.type));
+      const user = txt.filter((i) => i.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING).pop() || txt[0];
+      if (user) fill(user, cfg.user);
+      fill(pw, cfg.pass);
+      say('identifiant et mot de passe remplis');
+      setTimeout(() => { submit(pw); N.event('LOGIN_SENT'); }, 400);
+      return true;
+    }
+    if (codeInput() && !/\/admin\//.test(location.pathname)) { N.event('NEED_CODE'); say('le site demande le code Reddy'); return true; }
+    return false;
+  }
+  // Les pages de connexion sont parfois construites après le chargement : on regarde pendant 10 s.
+  let tries = 0;
+  const lt = setInterval(() => { if (loginStep() || ++tries > 10) { clearInterval(lt); if (tries > 10) startPayer(); } }, 1000);
+
+  /* ---------- Payeur ---------- */
+  function startPayer() {
+    if (!cfg.payer) { say('connecté au site'); return; }
+    if (!cfg.key) { say('clé payeur manquante dans Mobcash Auto'); return; }
+    const SB_URL = cfg.sbUrl, SB_ANON = cfg.sbAnon, SITE_KEY = cfg.key;
+    const SUPERAGENT = 133463, MASTER = 173147, EVERY_MS = 15000;
+    const rpc = async (fn, args) => {
+      const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SB_ANON, Authorization: 'Bearer ' + SB_ANON, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+      const t = await r.text();
+      if (!r.ok) throw new Error(fn + ' ' + r.status + ' ' + t);
+      return JSON.parse(t || 'null');
+    };
+    const site = async (path, body) => {
+      const r = await fetch(path, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify(body) });
+      const j = await r.json();
+      if (j && j.is_guest) { N.event('DECONNECTE'); throw new Error('DECONNECTE'); }
+      return j;
+    };
+    const norm = (s) => String(s || '').toLowerCase().replace(/^.*? - /, '').replace(/[^a-z0-9]/g, '');
+    let busy = false;
+    async function tick() {
+      if (busy) return; busy = true;
+      try {
+        const rows = await rpc('site_claim', { p_key: SITE_KEY });
+        if (!rows.length) { say('payeur actif, en attente (' + new Date().toLocaleTimeString() + ')'); return; }
+        const d = rows[0];
+        const done = (ok, ref, err) => rpc('site_done', { p_key: SITE_KEY, p_chat: d.chat_id, p_msg: d.message_id, p_line: d.line, p_ok: ok, p_ref: ref || null, p_err: err || null });
+        try {
+          const amount = Number(d.amount);
+          if (!(amount > 0)) return await done(false, null, 'Montant invalide');
+          if (d.max_amount && amount > Number(d.max_amount)) return await done(false, null, `Montant > plafond (${d.max_amount} DA) : à faire à la main`);
+          const tree = await site('/admin/cashbox/getimperiumtree', { id: SUPERAGENT });
+          const root = tree && tree.data && tree.data[String(MASTER)];
+          if (!root) return await done(false, null, 'Structure introuvable sur le site');
+          const active = (root.children || []).filter((c) => c.isCashdesk && !c.deleted);
+          let epos = d.cashdesk_id ? active.find((c) => c.cashdeskId === Number(d.cashdesk_id)) : null;
+          if (!epos) {
+            const hits = active.filter((c) => norm(c.cashdeskName) === norm(d.cashier));
+            if (hits.length !== 1) return await done(false, null, `Caissier « ${d.cashier} » ${hits.length ? 'ambigu' : 'introuvable'} sur le site`);
+            epos = hits[0];
+          }
+          if (amount > Number(root.ostatok)) return await done(false, null, `Solde master insuffisant (${root.ostatok} DA)`);
+          say(`dépôt ${amount} DA → ${epos.cashdeskName}…`);
+          const res = await site('/admin/cashbox/imperiumreplenish', { agent_from: MASTER, kassa_to: epos.cashdeskId, fingroup_to: epos.finGroupId, summa: amount });
+          if (res && res.success) { await done(true, `${epos.cashdeskName} #${epos.cashdeskId} (téléphone)`, null); say(`OK ${amount} DA → ${epos.cashdeskName}`); N.event('PAID:' + amount + ' DA → ' + epos.cashdeskName); setTimeout(() => sync(1), 3000); }
+          else { await done(false, null, 'Refusé par le site : ' + ((res && res.message) || 'sans message')); say('refusé par le site'); }
+        } catch (e) {
+          // Statut incertain : erreur pour vérification manuelle, jamais de nouvel essai automatique.
+          await done(false, null, (e.message === 'DECONNECTE' ? 'Site déconnecté (téléphone)' : 'Erreur : ' + e.message) + ' (vérifier Deposit history)');
+          say('erreur : ' + e.message);
+        }
+      } catch (e) { say('erreur file : ' + e.message); } finally { busy = false; }
+    }
+    const fmt = (d) => String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear();
+    async function sync(days) {
+      try {
+        const tree = await site('/admin/cashbox/getimperiumtree', { id: SUPERAGENT });
+        const root = tree && tree.data && tree.data[String(MASTER)];
+        const epos = [];
+        if (root) {
+          epos.push({ id: MASTER, name: root.finGroupName || root.label, balance: root.ostatok, master: true, deleted: false });
+          for (const c of root.children || []) if (c.isCashdesk) epos.push({ id: c.cashdeskId, name: c.cashdeskName, balance: c.ostatok, master: false, deleted: !!c.deleted });
+        }
+        const from = new Date(Date.now() - days * 86400000);
+        const hist = await site('/en/admin/report/imperiumhistory', { datefrom: '', dateFrom: fmt(from), dateTo: fmt(new Date()), agentId: null, fingroupIds: null, kassaIds: null });
+        const seen = {};
+        const deps = (hist && hist.data || []).filter((r) => String(r.agentFrom) === String(MASTER)).map((r) => {
+          const base = `${r.date}|${r.kassaTo || r.agentTo}|${r.summa_sort}`;
+          seen[base] = (seen[base] || 0) + 1;
+          return { k: base + '|' + seen[base], date: r.date, kassa: r.kassaTo || null, name: r.kassaName || r.nameAgentTo, amount: r.summa_sort, admin: r.adminLogin };
+        });
+        await rpc('site_push', { p_key: SITE_KEY, p_epos: epos, p_deps: deps, p_logged_in: true, p_error: null });
+      } catch (e) {
+        try { await rpc('site_push', { p_key: SITE_KEY, p_epos: null, p_deps: null, p_logged_in: e.message !== 'DECONNECTE', p_error: e.message }); } catch (_) {}
+      }
+    }
+    setInterval(() => site('/admin/cashbox/getimperiumtree', { id: SUPERAGENT }).catch(() => {}), 4 * 60 * 1000);
+    setInterval(() => sync(2), 5 * 60 * 1000);
+    sync(3);
+    setInterval(tick, EVERY_MS); tick();
+    say('payeur démarré');
+  }
+})();

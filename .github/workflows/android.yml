@@ -28,6 +28,7 @@ jobs:
       - run: npm ci
       - run: npx cap add android
       - run: node scripts/permissions.js
+      - run: node scripts/native.js
       - name: Firebase (notifications push), si configuré
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}

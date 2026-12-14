@@ -1,0 +1,107 @@
+package dz.mobcash.agents.auto;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.webkit.WebView;
+
+/**
+ * Service permanent : garde managment.io ouvert en arrière-plan, se reconnecte seul
+ * (identifiant + code Reddy) et paie les dépôts validés dans le bot.
+ */
+public class PayerService extends Service {
+    static final String CH = "mobcash_auto";
+    static volatile boolean running = false;
+    private SiteWeb site;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private long codeWaitSince = 0;
+    private boolean reddyOpened = false;
+    private long lastRelogin = 0;
+
+    public static void start(Context c) {
+        Intent i = new Intent(c, PayerService.class);
+        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+    }
+    public static void stop(Context c) { c.stopService(new Intent(c, PayerService.class)); }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH, "Mobcash Auto", NotificationManager.IMPORTANCE_LOW));
+        Notification n = note("Payeur actif sur managment.io");
+        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else startForeground(1, n);
+        running = true;
+        site = new SiteWeb(this, new WebView(this), true, this::onEvent);
+        site.home();
+        h.postDelayed(watch, 1000);
+    }
+
+    @Override public int onStartCommand(Intent i, int f, int id) { return START_STICKY; }
+
+    @Override public void onDestroy() {
+        running = false; h.removeCallbacksAndMessages(null);
+        if (site != null) site.web.destroy();
+        Store.status("arrêté");
+        super.onDestroy();
+    }
+
+    Notification note(String text) {
+        PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, AutoActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
+        return b.setContentTitle("Mobcash Auto").setContentText(text).setSmallIcon(android.R.drawable.stat_sys_upload_done)
+                .setContentIntent(pi).setOngoing(true).build();
+    }
+    void notifyText(String t) { getSystemService(NotificationManager.class).notify(1, note(t)); }
+
+    void onEvent(String ev) {
+        if (ev.equals("DECONNECTE")) {
+            long now = System.currentTimeMillis();
+            if (now - lastRelogin < 60000) return; // pas plus d'une tentative par minute
+            lastRelogin = now;
+            Store.status("déconnecté : reconnexion automatique…");
+            notifyText("Reconnexion au site…");
+            site.home(); // le site renvoie vers sa page de connexion
+        } else if (ev.equals("LOGIN_SENT")) {
+            codeWaitSince = System.currentTimeMillis() - 2000; reddyOpened = false;
+        } else if (ev.equals("NEED_CODE")) {
+            if (codeWaitSince == 0) codeWaitSince = System.currentTimeMillis() - 60000;
+        } else if (ev.startsWith("PAID:")) {
+            notifyText("Payé " + ev.substring(5));
+        }
+    }
+
+    /** Toutes les secondes pendant une connexion : attend le code Reddy et le colle. */
+    private final Runnable watch = new Runnable() {
+        @Override public void run() {
+            if (codeWaitSince > 0) {
+                String code = Store.codeSince(codeWaitSince);
+                long waited = System.currentTimeMillis() - codeWaitSince;
+                if (code != null) {
+                    codeWaitSince = 0;
+                    site.fillCode(code);
+                    notifyText("Code Reddy collé, connexion…");
+                } else if (!reddyOpened && waited > 15000 && MobcashAccessibility.ready()) {
+                    reddyOpened = true; // pas de notification : on ouvre Reddy et on lit l'écran
+                    MobcashAccessibility.fetchCodeFromReddy();
+                } else if (waited > 120000) {
+                    codeWaitSince = 0;
+                    Store.status("pas de code Reddy reçu en 2 min : ouvre « Voir le site » pour te connecter");
+                    notifyText("Connexion à faire à la main");
+                }
+            }
+            h.postDelayed(this, 1000);
+        }
+    };
+}
