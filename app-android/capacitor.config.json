@@ -1,0 +1,17 @@
+{
+  "appId": "dz.mobcash.agents",
+  "appName": "Mobcash",
+  "webDir": "www",
+  "server": {
+    "url": "https://yuur-i.github.io/Mobcash/v2/",
+    "allowNavigation": ["yuur-i.github.io", "*.supabase.co"],
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] },
+    "LocalNotifications": { "smallIcon": "ic_stat_icon_config_sample", "iconColor": "#6d5dfc" }
+  }
+}
