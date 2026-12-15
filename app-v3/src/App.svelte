@@ -36,6 +36,9 @@
   // Balayer à gauche ou à droite passe à l'onglet voisin (même ordre que la barre du bas).
   let depart: { x: number; y: number; t: number } | null = null;
   let sens = $state(0);
+  // Balayage suivi au doigt : décalage en px pendant le geste, axe décidé après 10 px.
+  let glisse = $state(0), axe: '' | 'h' | 'v' = '', relache2 = $state(false);
+  const voisin = (d: number) => { const l = onglets(etat.role, peutPayer()).map(o => o.p as string), i = l.indexOf(ongletDe(page, etat.role)); return i < 0 ? '' : l[i + d] || ''; };
   // Tirer vers le bas en haut de l'écran : recharge les données, et la nouvelle version de Moby s'il y en a une.
   let tirage = $state(0), actualise = $state(false), haut0 = false, y0 = 0;
   const SEUIL = 80;
@@ -43,10 +46,19 @@
     const t = e.touches[0];
     depart = e.touches.length === 1 && balayable(e.target) ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
     haut0 = e.touches.length === 1 && window.scrollY <= 0 && !actualise; y0 = t.clientY;
+    axe = ''; relache2 = false;
   }
   function bouge(e: TouchEvent) {
+    const t = e.touches[0];
+    if (depart && !axe) { const dx = t.clientX - depart.x, dy = t.clientY - depart.y; if (Math.abs(dx) > 10 || Math.abs(dy) > 10) axe = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v'; }
+    if (axe === 'h' && depart) {
+      const dx = t.clientX - depart.x;
+      // Résistance au bord (pas d'onglet de ce côté).
+      glisse = voisin(dx < 0 ? 1 : -1) ? dx : dx * 0.25;
+      tirage = 0; return;
+    }
     if (!haut0) return;
-    const d = e.touches[0].clientY - y0;
+    const d = t.clientY - y0;
     tirage = d > 0 && window.scrollY <= 0 ? Math.min(130, d * 0.5) : 0;
   }
   async function nouvelleVersion() {
@@ -71,9 +83,12 @@
   function fin(e: TouchEvent) {
     relache();
     if (!depart) return;
-    const t = e.changedTouches[0], d = balayage(t.clientX - depart.x, t.clientY - depart.y, Date.now() - depart.t);
-    depart = null;
-    if (!d) return;
+    const t = e.changedTouches[0], dx = t.clientX - depart.x, dy = t.clientY - depart.y;
+    // Geste rapide (balayage) ou lent mais au-delà du quart de l'écran.
+    let d = axe === 'h' ? balayage(dx, dy, Date.now() - depart.t) : 0;
+    if (!d && axe === 'h' && Math.abs(dx) > window.innerWidth * 0.25) d = dx < 0 ? -1 : 1;
+    depart = null; axe = '';
+    if (!d || !voisin(-d)) { relache2 = true; glisse = 0; return; }
     const liste = onglets(etat.role, peutPayer()).map(o => o.p as string);
     const i = liste.indexOf(ongletDe(page, etat.role)), j = i - d;
     if (i < 0 || j < 0 || j >= liste.length) return;
@@ -83,8 +98,9 @@
   function allerOnglet(p: string) {
     const liste = onglets(etat.role, peutPayer()).map(o => o.p as string);
     sens = Math.sign(liste.indexOf(p) - liste.indexOf(ongletDe(page, etat.role)));
+    glisse = 0; relache2 = false;
     aller(p);
-    setTimeout(() => (sens = 0), 300);
+    setTimeout(() => (sens = 0), 350);
   }
   const minutes = $derived(Math.max(1, Math.round((Date.now() - site.depuis) / 60000)));
 </script>
@@ -112,8 +128,9 @@
   {#if actualise || tirage > 8}<span class="rond" class:tourne={actualise} style="transform: rotate({tirage * 3}deg); opacity:{actualise ? 1 : Math.min(1, tirage / 50)}"></span>
     <small>{actualise ? 'Actualisation…' : tirage >= 50 ? 'Relâchez pour actualiser' : 'Tirez pour actualiser'}</small>{/if}
 </div>
-<main ontouchstart={debut} ontouchmove={bouge} ontouchend={fin} ontouchcancel={() => { depart = null; tirage = 0; haut0 = false; }}>
-  {#key page}<div class="vue" class:depuis-droite={sens > 0} class:depuis-gauche={sens < 0}>
+<main ontouchstart={debut} ontouchmove={bouge} ontouchend={fin} ontouchcancel={() => { depart = null; tirage = 0; haut0 = false; axe = ''; relache2 = true; glisse = 0; }}>
+  {#key page}<div class="vue" class:depuis-droite={sens > 0} class:depuis-gauche={sens < 0} class:retour={relache2}
+    style={glisse ? `transform: translate3d(${glisse}px,0,0); opacity: ${1 - Math.min(0.35, Math.abs(glisse) / 900)}` : ''}>
   {#if page === 'accueil'}<Accueil />
   {:else if page === 'site'}<Site />
   {:else if page === 'payer'}<Payer />
@@ -146,11 +163,13 @@
   .rond { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--action-doux); border-top-color: var(--action); }
   .rond.tourne { animation: tour .8s linear infinite; }
   @keyframes tour { to { transform: rotate(360deg); } }
-  .vue { animation: entree .22s ease-out; }
-  .vue.depuis-droite { animation-name: droite; } .vue.depuis-gauche { animation-name: gauche; }
-  @keyframes entree { from { opacity: 0; } }
-  @keyframes droite { from { opacity: .3; transform: translateX(36px); } }
-  @keyframes gauche { from { opacity: .3; transform: translateX(-36px); } }
+  main { overflow-x: clip; }
+  .vue { animation: entree .25s ease-out; will-change: transform; }
+  .vue.retour { transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .28s; }
+  .vue.depuis-droite { animation: droite .34s cubic-bezier(.2, .8, .2, 1); } .vue.depuis-gauche { animation: gauche .34s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes entree { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
+  @keyframes droite { from { opacity: .35; transform: translate3d(42%, 0, 0); } }
+  @keyframes gauche { from { opacity: .35; transform: translate3d(-42%, 0, 0); } }
   @media (prefers-reduced-motion: reduce) { .vue { animation: none !important; } }
   main { max-width: 760px; margin: 0 auto; padding: 8px 16px calc(96px + env(safe-area-inset-bottom)); }
 </style>
