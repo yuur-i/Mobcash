@@ -39,7 +39,9 @@
   const aValider = $derived(r ? [...r.match, ...r.douteux.filter(x => douteuxOk[x.row.mg])] : []);
 
   async function appliquer() {
-    if (!r || envoi) return; envoi = true;
+    if (!r || envoi) return;
+    if (!aAjouter.length && !aValider.length) { msg = 'Rien à valider : tout est déjà relié au site.'; return; }
+    envoi = true;
     const e = await enregistrer(r, aAjouter, aValider);
     msg = e || aValider.length + ' saisie(s) validée(s), ' + aAjouter.length + ' dépôt(s) ajouté(s).';
     envoi = false; if (!e) setTimeout(analyse, 800);
@@ -135,8 +137,9 @@
         {/each}
       </section>
     {/if}
-    <button class="btn principal plein" disabled={envoi || !(aAjouter.length || aValider.length)} onclick={appliquer}>
-      Valider {aValider.length} saisie(s) et ajouter {aAjouter.length} dépôt(s)</button>
+    {#if aAjouter.length || aValider.length}
+      <button class="btn principal plein" disabled={envoi} onclick={appliquer}>Valider {aValider.length} saisie(s) et ajouter {aAjouter.length} dépôt(s)</button>
+    {:else}<p class="note recu">Tout est relié au site sur cette période.{r.extra.length ? ' Seules les saisies ci-dessus n’ont pas de dépôt sur le site.' : ''}</p>{/if}
   {/if}
 
   <h2>Fichiers CSV du site</h2>
