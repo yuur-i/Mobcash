@@ -1,11 +1,12 @@
 /* Caisse (administrateur) : capital, espèces, compte management, mouvements. */
 import { C, h, num, fmt, fD, fDT, sum, icon, card, kpi } from '../lib.js';
-import { S, active, agentName, opName } from '../state.js';
+import { S, X, active, agentName, opName } from '../state.js';
 import { ask } from '../ui.js';
 import { merge } from '../store.js';
 import { showProof } from '../sheets/proofs.js';
 import { sheetTopup, sheetExpense, sheetRecon, sheetHandover } from '../sheets/treasury.js';
 import { sheetMgmt, sheetCommHub } from '../sheets/imports.js';
+import { sheetSite } from '../sheets/site.js';
 
 export function vCaisse() {
   const t = C.treasury(S.cfg, S.D, S.P, S.O), act = active(), debt = sum(act, a => Math.max(0, a.c.debt));
@@ -19,7 +20,7 @@ export function vCaisse() {
     let l, v, sub = fDT(o.t) + (o.n ? ' · ' + o.n : '');
     if (o.k === 't') { l = 'Recharge ' + num(o.usdt) + ' USDT'; v = '+' + num(o.usdt * o.cr); sub += ' · achat ' + o.buy + ', crédité ' + o.cr + ' · gain ' + fmt(o.usdt * (o.cr - o.buy)) + (o.ref ? ' · réf. ' + o.ref : ''); }
     else if (o.k === 'h') { l = 'Remise de ' + o.col; v = '+' + num(o.m); }
-    else if (o.k === 'e') { l = { sal: 'Salaire ' + opName(), perso: 'Retrait personnel' }[o.cat] || 'Frais'; v = '−' + num(o.m); }
+    else if (o.k === 'e') { l = ({ sal: 'Salaire ' + opName(), perso: 'Retrait personnel', veh: 'Véhicule' }[o.cat] || 'Frais') + (o.col ? ' (payé par ' + o.col + ')' : ''); v = '−' + num(o.m); }
     else if (o.k === 'm') { l = 'Commission ' + o.month + ' · ' + agentName(o.a); v = '+' + num(o.mine); sub += ' · total ' + fmt(o.com) + ' · côté agent ' + fmt(o.side) + (o.mode === 'cash' ? ' en espèces' : ' déduit de sa dette'); }
     else { l = 'Contrôle des soldes'; v = num(o.solde - o.exp); sub += ' · management relevé ' + fmt(o.solde) + ', attendu ' + fmt(o.exp); }
     return h('div', { class: 'row' + (o.x ? ' x' : '') }, h('div', { class: 'g' }, h('b', null, l), h('small', null, sub)), h('div', { class: 'v ' + (v[0] === '−' ? 'pos' : v[0] === '+' ? 'neg' : '') }, v),
@@ -36,7 +37,7 @@ export function vCaisse() {
       kpi('Dernier contrôle', lastK ? fD(lastK.t) + ' · écart ' + num(lastK.solde - lastK.exp) : 'jamais')),
     !S.cfg.masterT ? h('p', { class: 'note on' }, 'Premier pas : « Contrôler les soldes » pour indiquer le solde actuel du compte management et les espèces en caisse.') : null,
     h('div', { class: 'acts grid' }, action('coin', 'Recharge USDT', sheetTopup, true), action('check', 'Contrôler les soldes', sheetRecon, true),
-      action('upload', 'Importer du site', sheetMgmt), action('percent', 'Commissions', sheetCommHub), action('wallet', 'Dépense ou salaire', sheetExpense)),
+      X.cloud ? action('wallet', 'Site en direct', sheetSite, true) : null, action('upload', 'Importer du site', sheetMgmt), action('percent', 'Commissions', sheetCommHub), action('wallet', 'Dépense ou salaire', sheetExpense)),
     h('div', { class: 'grid2' },
       moves,
       heldL.length ? card('Espèces chez les encaisseurs', h('div', { class: 'rows' }, heldL.map(k => h('div', { class: 'row' },

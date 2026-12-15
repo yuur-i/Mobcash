@@ -9,6 +9,8 @@ import { sheetMgmt, sheetCommHub, sheetImport } from '../sheets/imports.js';
 import { regroupPlan, sheetRegroup, dupPlan, sheetDup } from '../sheets/cleanup.js';
 import { sheetAgentEdit, sheetAgent } from '../sheets/agent.js';
 import { callList, sheetCloseDay } from '../sheets/extra.js';
+import { tourSummary } from './tournee.js';
+import { colName, canTour, canVal } from '../state.js';
 
 const alert = (ic, cls, title, sub, fn) => h('button', { class: 'alert ' + (cls || ''), onclick: fn }, h('span', { class: 'ic' }, icon(ic)), h('div', { class: 'g' }, h('b', null, title), sub ? h('small', null, sub) : null), icon('chev', 'chev'));
 
@@ -34,9 +36,17 @@ export function vAccueil() {
     ops.length ? h('div', { class: 'rows' }, ops.slice(0, 8).map(o => opRow(o, true))) : h('p', { class: 'empty' }, 'Aucune opération aujourd’hui.'));
 
   if (!owner()) {
+    const pendN = canVal() ? pending().length : 0, tr = canTour() ? tourSummary() : null;
+    const opAlerts = [
+      pendN ? alert('check', 'warn', pendN + ' dépôt(s) à valider', 'Vérifiez sur le site management puis validez', sheetPending) : null,
+      tr && (tr.n || Math.round(tr.held) > 0) ? alert('car', '', 'Ma tournée' + (tr.n ? ' : ' + (tr.n - tr.left) + ' / ' + tr.n + ' agent(s) visités' : ''), Math.round(tr.held) > 0 ? fmt(tr.held) + ' en main, à remettre' : tr.left + ' agent(s) à visiter aujourd’hui', () => go('tournee')) : null
+    ].filter(Boolean);
     return [
       h('div', { class: 'kpis' }, kpi('Mes dépôts aujourd’hui', fmt(sum(deps))), kpi('Nombre', String(deps.length))),
-      h('button', { class: 'btn p wide', onclick: () => sheetOp('dep') }, icon('plus'), 'Nouveau dépôt'),
+      opAlerts.length ? h('div', { class: 'alerts' }, opAlerts) : null,
+      h('div', { class: 'acts grid' }, h('button', { class: 'btn p', onclick: () => sheetOp('dep') }, icon('plus'), 'Nouveau dépôt'),
+        canTour() ? h('button', { class: 'btn', onclick: () => sheetOp('p') }, icon('coin'), 'Paiement reçu') : null),
+      canTour() && full ? callList(id => sheetAgent(id)) : null,
       full ? debtHero() : null,
       journal
     ];
@@ -45,10 +55,11 @@ export function vAccueil() {
   const t = C.treasury(S.cfg, S.D, S.P, S.O), pend = pending().length, lm = S.D.reduce((m, d) => d.mg && d.t > m ? d.t : m, 0);
   const pm = prevMonth(), n0 = new Date();
   const miss = n0.getDate() >= 3 ? active().filter(a => S.D.some(o => !o.x && o.a === a.id && C.monthKey(o.t) === pm) && !S.O.some(o => o.k === 'm' && !o.x && o.a === a.id && o.month === pm)).length : 0;
-  const plan = regroupPlan(), dups = dupPlan().length;
+  const plan = regroupPlan(), dups = dupPlan().length, tour = tourSummary();
   const anom = C.anomalies(S.D, S.P, S.agents, Date.now(), 7).filter(x => x.lvl === 'bad' || x.a).length, fc0 = C.forecast(S.D, Date.now(), 3), fc = { need: fc0.total };
   const alerts = [
     pend ? alert('check', 'warn', pend + ' dépôt(s) à valider', 'Saisis par ' + opName(), sheetPending) : null,
+    tour.left || Math.round(tour.held) > 0 ? alert('car', '', 'Tournée de ' + colName() + (tour.n ? ' : ' + (tour.n - tour.left) + ' / ' + tour.n + ' agent(s) visités' : ''), Math.round(tour.held) > 0 ? fmt(tour.held) + ' en main, pas encore remis' : tour.left + ' agent(s) à visiter aujourd’hui', () => go('tournee')) : null,
     !lm || Date.now() - lm > 36 * 3600000 ? alert('upload', '', 'Importer du site management', lm ? 'Dernier dépôt importé : ' + fDT(lm) : 'Deposit history ou Profit report', sheetMgmt) : null,
     miss ? alert('percent', '', 'Commissions de ' + pm, miss + ' agent(s) à saisir', sheetCommHub) : null,
     plan.length ? alert('merge', '', plan.length + ' compte(s) à regrouper', 'Ils appartiennent à ' + Array.from(new Set(plan.map(m => m.to))).join(', '), sheetRegroup) : null,

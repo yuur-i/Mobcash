@@ -1,6 +1,6 @@
 /* Fiche agent : situation, caissiers, relevé, modification. */
 import { C, $, h, setKids, num, fmt, fD, fDT, uid, range, inR, sum, DAY, JOURS, KIND, MAIN, GEN, nk, card, F, inp, val, icon, chipRow } from '../lib.js';
-import { S, X, owner, can, verified, findA, state, mainName, cName, cLim, cOver, cOverList } from '../state.js';
+import { S, X, owner, can, verified, findA, state, mainName, cName, cLim, cOver, cOverList, canTour, colName } from '../state.js';
 import { sheet, close, ask, toast, copy, saveFile } from '../ui.js';
 import { write, merge, put, after, done, mergeDays } from '../store.js';
 import { derive } from '../state.js';
@@ -9,6 +9,7 @@ import { pmName, showProof } from './proofs.js';
 import { allLinks, cashierLink } from './links.js';
 import { sheetOp } from './entry.js';
 import { applyRegroup } from './cleanup.js';
+import { paySite } from './site.js';
 
 const fixed = k => k === MAIN || k === GEN;
 
@@ -54,7 +55,7 @@ export function sheetAgent(id, refresh) {
       h('div', null, h('span', { class: 'lbl' }, 'Plus de 7 jours'), h('b', { class: c.age.c ? 'pos' : '' }, num(c.age.c)))),
     h('div', { class: 'acts grid' },
       h('button', { class: 'btn p', onclick: () => sheetOp('dep', id) }, 'Dépôt'),
-      owner() ? h('button', { class: 'btn p', onclick: () => sheetOp('p', id) }, 'Paiement reçu') : null,
+      owner() || canTour() ? h('button', { class: 'btn p', onclick: () => sheetOp('p', id) }, 'Paiement reçu') : null,
       owner() && c.debt < 0 ? h('button', { class: 'btn', onclick: () => sheetOp('o', id) }, 'Payer l’agent') : null,
       owner() && c.debt >= 0 ? h('button', { class: 'btn', onclick: () => sheetOp('d', id) }, 'Je lui dois') : null,
       can('rel') ? h('button', { class: 'btn', onclick: () => sheetStatement(id) }, 'Relevé') : null,
@@ -64,7 +65,7 @@ export function sheetAgent(id, refresh) {
     cashiersCard(a, byC),
     owner() ? promisesCard(a, back) : null,
     card('Relevé', lines.length ? h('div', { class: 'rows' }, lines.map(l => {
-      const okCancel = l.kind !== 'open' && !l.x && (owner() || (can('ann') && l.kind === 'dep' && l.by === 's' && !verified(l)));
+      const okCancel = l.kind !== 'open' && !l.x && (owner() || (can('ann') && l.kind === 'dep' && l.by === 's' && !verified(l)) || (can('ann') && canTour() && l.kind !== 'dep' && l.k === 'p' && l.by === 's' && l.col === colName()));
       return h('div', { class: 'row' + (l.x ? ' x' : '') },
         h('div', { class: 'g' }, h('b', null, who(l)),
           h('small', null, fDT(l.t) + (l.kind === 'dep' && !l.x && !verified(l) ? ' · à vérifier' : '') + (l.col ? ' · encaissé par ' + l.col : '') + (l.pm ? ' · ' + pmName(l.pm) : '') + (l.ref ? ' · réf. ' + l.ref : '') + (l.n ? ' · ' + l.n : '') + (l.x ? ' · annulé' + (l.xr ? ' : ' + l.xr : '') : '') + (l.lc ? ' · après clôture' : '')),
@@ -72,6 +73,7 @@ export function sheetAgent(id, refresh) {
         h('div', { class: 'v ' + (l.e > 0 ? 'pos' : l.e < 0 ? 'neg' : '') }, sgn(l) + num(Math.abs(l.m)), h('small', null, l.bal < 0 ? 'je dois ' + num(-l.bal) : 'reste ' + num(l.bal))),
         l.ph ? h('button', { class: 'btn s', onclick: () => showProof(l.ph) }, 'Preuve') : null,
         owner() && X.cloud && l.kind !== 'open' ? h('button', { class: 'btn s', 'aria-label': 'Historique de la ligne', onclick: () => sheetAudit(l.id) }, 'Historique') : null,
+        owner() && X.cloud && l.kind === 'dep' && !l.x && l.c && Date.now() - l.t < 3 * DAY ? h('button', { class: 'btn s', onclick: () => paySite(l, back) }, 'Payer site') : null,
         okCancel ? h('button', { class: 'btn s d', onclick: () => cancelWithReason(l, back) }, 'Annuler') : null);
     })) : h('p', { class: 'empty' }, 'Aucune opération.')));
   if (refresh) $('#sh').scrollTop = st;
@@ -123,6 +125,7 @@ export function sheetAgentEdit(id) {
   sheet(id ? 'Modifier ' + a.n : 'Nouvel agent', h('div', { class: 'form' },
     F('Nom de l’agent', inp('aN', a.n)),
     h('div', { class: 'two' }, F('Ville', inp('aCity', a.city)), F('Téléphone', inp('aTel', a.tel, { inputmode: 'tel' }))),
+    h('div', { class: 'two' }, F('Adresse (tournée)', inp('aAdr', a.adr || '', { placeholder: 'ex. Cité 500 logts, Bab Ezzouar' })), F('Position GPS ou lien Google Maps', inp('aGeo', a.geo || '', { placeholder: 'ex. 36.72, 3.18' }))),
     h('div', { class: 'two' }, F('Compte principal', sel('aNm', a.nm ? 1 : 0, [[0, 'Actif'], [1, 'Supprimé']])), F('Son nom (facultatif)', inp('aMn', a.mn || '', { placeholder: 'ex. Samcash' }))),
     F('Caissiers : noms séparés par des virgules', inp('aCash', (a.cash || []).join(', '), { placeholder: 'zr, Majid, Milano' })),
     pool.length ? h('div', { class: 'form' }, h('span', { class: 'hint' }, 'Ou choisissez parmi les comptes existants. Ils seront rattachés à cet agent avec leurs dépôts.'), poolChips(pool, picks)) : null,
@@ -142,7 +145,7 @@ export function sheetAgentEdit(id) {
     h('button', { class: 'btn p', onclick: () => {
       const n = val('aN'); if (!n) return toast('Indiquez le nom de l’agent.');
       const lim = C.parseAmt(val('aLim') || '0').v;
-      const doc = Object.assign({}, a, { n: n, city: val('aCity'), tel: val('aTel'), cash: val('aCash').split(',').map(s => s.trim()).filter(Boolean),
+      const doc = Object.assign({}, a, { n: n, city: val('aCity'), tel: val('aTel'), adr: val('aAdr'), geo: val('aGeo'), cash: val('aCash').split(',').map(s => s.trim()).filter(Boolean),
         lim: isFinite(lim) ? lim : 0, days: +val('aDays') || 3, jour: val('aJour'), ovr: +val('aOvr') ? 1 : 0,
         rd: +val('aRd') || 0, rw: +val('aRw') || 0, mine: +val('aMine') || 0, mode: val('aMode') });
       if (val('aHis') !== '') doc.his = +val('aHis'); else delete doc.his;

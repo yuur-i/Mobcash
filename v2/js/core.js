@@ -115,7 +115,7 @@
   function treasury(cfg, deps, pays, own, range) {
     const cT = cfg.cashT || 0, mT = cfg.masterT || 0;
     let cash = +cfg.cashOpen || 0, master = +cfg.masterOpen || 0;
-    const pr = { com: 0, fx: 0, sal: 0, frais: 0, perso: 0 }, held = {};
+    const pr = { com: 0, fx: 0, sal: 0, frais: 0, veh: 0, perso: 0 }, held = {};
     const inR = t => !range || (t >= range[0] && t < range[1]);
     deps.forEach(d => { if (!d.x && !d.imp && d.t >= mT) master -= d.m; });
     pays.forEach(p => {
@@ -135,8 +135,10 @@
         if (inR(o.t)) pr.fx += cr - cost;
       }
       if (o.k === 'e') {
-        if (o.t >= cT) cash -= o.m;
-        if (inR(o.t)) pr[o.cat === 'sal' ? 'sal' : o.cat === 'perso' ? 'perso' : 'frais'] += o.m;
+        /* Dépense payée par un encaisseur avec l'argent ramassé (ex. carburant) : sort de ses espèces, pas de la caisse. */
+        if (o.col) held[o.col] = (held[o.col] || 0) - o.m;
+        else if (o.t >= cT) cash -= o.m;
+        if (inR(o.t)) pr[o.cat === 'sal' ? 'sal' : o.cat === 'perso' ? 'perso' : o.cat === 'veh' ? 'veh' : 'frais'] += o.m;
       }
       if (o.k === 'm') {
         if (o.t >= mT) master += o.com;
@@ -144,7 +146,7 @@
         if (inR(o.t)) pr.com += o.mine;
       }
     });
-    pr.net = pr.com + pr.fx - pr.sal - pr.frais;
+    pr.net = pr.com + pr.fx - pr.sal - pr.frais - pr.veh;
     return { cash: cash, master: master, profit: pr, held: held };
   }
 
@@ -330,10 +332,62 @@
       const ko = mine.filter(s => s === 'ko').length, today = mine.filter(s => s === 'today').length;
       if (ko) { sc += Math.min(ko, 2) * 7.5; why.push(ko + ' promesse(s) non tenue(s)'); }
       if (today) { sc += 5; why.push('a promis de payer aujourd’hui'); }
-      if (a.jour != null && a.jour !== '' && +a.jour === new Date(now).getDay()) { sc += 5; why.push('jour de règlement'); }
-      out.push({ a: a, score: Math.round(Math.min(sc, 100)), why: why });
+      const jr = a.jour != null && a.jour !== '' && +a.jour === new Date(now).getDay();
+      if (jr) { sc += 5; why.push('jour de règlement'); }
+      out.push({ a: a, score: Math.round(Math.min(sc, 100)), why: why, due: jr || today > 0 });
     });
     return out.sort((x, y) => y.score - x.score || y.a.c.debt - x.a.c.debt);
+  }
+
+  /* ---------- Tournée de ramassage ---------- */
+  /* Agents à visiter : dette > 0 et (jour de règlement, promesse du jour, retard, hors limite ou score >= min). */
+  function tourPlan(agents, promises, pays, now, min) {
+    min = min == null ? 35 : +min;
+    return riskRank(agents, promises, pays, now).filter(r => r.due || r.score >= min || r.a.c.late || r.a.c.over);
+  }
+  /* Coordonnées « 36.75, 3.06 » ou lien Google Maps (@lat,lng / q=lat,lng / ll=). */
+  function parseGeo(s) {
+    s = String(s || '');
+    const m = s.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || s.match(/[?&](?:q|ll|query|destination)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i) || s.match(/^\s*(-?\d{1,2}\.\d+)\s*[,;]\s*(-?\d{1,3}\.\d+)\s*$/);
+    if (!m) return null;
+    const lat = +m[1], lng = +m[2];
+    return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat: lat, lng: lng } : null;
+  }
+  function geoDist(p, q) {
+    const R = 6371, r = Math.PI / 180, dLa = (q.lat - p.lat) * r, dLo = (q.lng - p.lng) * r;
+    const x = Math.sin(dLa / 2) ** 2 + Math.cos(p.lat * r) * Math.cos(q.lat * r) * Math.sin(dLo / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  /* Ordre de passage : plus proche voisin depuis le départ pour les arrêts localisés, puis les autres groupés par ville. */
+  function routeOrder(stops, start) {
+    const geo = [], rest = [];
+    stops.forEach(s => { const g = parseGeo(s.geo); if (g) geo.push({ s: s, g: g }); else rest.push(s); });
+    const out = []; let cur = parseGeo(start) || (geo[0] && geo[0].g), km = 0;
+    while (geo.length) {
+      let bi = 0, bd = Infinity;
+      geo.forEach((x, i) => { const d = geoDist(cur, x.g); if (d < bd) { bd = d; bi = i; } });
+      const x = geo.splice(bi, 1)[0]; km += bd; cur = x.g; out.push(x.s);
+    }
+    rest.sort((x, y) => String(x.city || '').localeCompare(String(y.city || '')));
+    return { stops: out.concat(rest), km: Math.round(km), located: out.length };
+  }
+  /* Lien d'itinéraire Google Maps (10 points au plus : départ + étapes + arrivée). */
+  function mapsUrl(stops, start) {
+    const loc = s => { const g = parseGeo(s.geo); return g ? g.lat + ',' + g.lng : [s.adr, s.city].filter(Boolean).join(', '); };
+    const pts = stops.map(loc).filter(Boolean).slice(0, start ? 9 : 10);
+    if (!pts.length) return '';
+    const sg = parseGeo(start), st = sg ? sg.lat + ',' + sg.lng : String(start || '').trim();
+    const dest = pts[pts.length - 1], way = pts.slice(0, -1);
+    return 'https://www.google.com/maps/dir/?api=1' + (st ? '&origin=' + encodeURIComponent(st) : '') + '&destination=' + encodeURIComponent(dest) + (way.length ? '&waypoints=' + encodeURIComponent(way.join('|')) : '') + '&travelmode=driving';
+  }
+  /* Bilan d'un encaisseur sur [t0, t1) : ramassé, dépenses payées avec cet argent (carburant…), remis. */
+  function collectorDay(col, pays, own, t0, t1) {
+    const k = String(col || '').trim().toLowerCase(), isC = x => String(x || '').trim().toLowerCase() === k, inT = t => t >= t0 && t < t1;
+    const got = pays.filter(p => !p.x && !p.imp && p.k === 'p' && isC(p.col) && inT(p.t));
+    const exp = own.filter(o => !o.x && o.k === 'e' && isC(o.col) && inT(o.t));
+    const rem = own.filter(o => !o.x && o.k === 'h' && isC(o.col) && inT(o.t));
+    const s = l => l.reduce((a, o) => a + +o.m, 0);
+    return { got: s(got), n: got.length, agents: new Set(got.map(p => p.a)).size, exp: s(exp), rem: s(rem), lines: got };
   }
 
   /* ---------- Prévision des dépôts (besoin en solde management) ---------- */
@@ -421,7 +475,7 @@
     return { start: start, lines: lines, debt: bal };
   }
 
-  const api = { DAY, parseAmt, dayKey, monthKey, flat, effect, calcAgent, cashSplit, commission, treasury, parseLine, parseTelegram, planImport, parseCsv, csvKind, parseHistory, parseProfit, eposName, eposKey, eposParts, suggest, reconcile, lev, promiseStatus, endOfDay, balAt, riskRank, forecast, agentProfit, suggestLimit, anomalies, targetProgress, publicStatement };
+  const api = { DAY, parseAmt, dayKey, monthKey, flat, effect, calcAgent, cashSplit, commission, treasury, parseLine, parseTelegram, planImport, parseCsv, csvKind, parseHistory, parseProfit, eposName, eposKey, eposParts, suggest, reconcile, lev, promiseStatus, endOfDay, balAt, riskRank, tourPlan, parseGeo, geoDist, routeOrder, mapsUrl, collectorDay, forecast, agentProfit, suggestLimit, anomalies, targetProgress, publicStatement };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 

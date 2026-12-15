@@ -14,10 +14,15 @@ export const X = {
   get cloud() { return this.standalone && !!(window.MOBCASH_SUPA && window.supabase); }
 };
 
-export const PERMS = [['det', 'Voir les dettes et les relevés des agents'], ['rel', 'Envoyer un relevé à un agent'], ['ann', 'Annuler ses propres dépôts non validés'], ['rep', 'Voir les rapports']];
+export const PERMS = [['det', 'Voir les dettes et les relevés des agents'], ['rel', 'Envoyer un relevé à un agent'], ['ann', 'Annuler ses propres dépôts non validés'], ['rep', 'Voir les rapports'], ['enc', 'Encaisser en tournée (paiements reçus, carburant)'], ['val', 'Valider les dépôts']];
 export const owner = () => S.role === 'owner';
 export const can = p => owner() || !X.standalone || !!(X.users.op && X.users.op.perms && X.users.op.perms[p]);
 export const opName = () => S.cfg.opName || 'opérateur';
+/* L'opérateur peut-il faire la tournée (encaisser, carburant) ? valider les dépôts ? */
+export const canTour = () => owner() || (X.standalone && can('enc'));
+export const canVal = () => owner() || (X.standalone && can('val'));
+/* Encaisseur de la tournée de ramassage (par défaut l'opérateur). */
+export const colName = () => S.cfg.colName || S.cfg.opName || 'Encaisseur';
 
 /* Répartition des comptes du site : « compte = Agent / Caissier », une ligne par compte (own/cfg.hintsTxt). */
 export function parseHints(txt) {

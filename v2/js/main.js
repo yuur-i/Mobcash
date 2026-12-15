@@ -1,6 +1,6 @@
 /* Mobcash — démarrage, navigation et rendu des écrans. */
 import { $, h, icon, setKids } from './lib.js';
-import { S, X, derive, owner, can, pending } from './state.js';
+import { S, X, derive, owner, can, canTour, canVal, pending } from './state.js';
 import { note, setSync } from './ui.js';
 import { mkLocal, mkRemote, mkSupa, after } from './store.js';
 import { loadUsers, localLogin, cloudLogin } from './auth.js';
@@ -9,6 +9,7 @@ import { vAgents } from './views/agents.js';
 import { vCaisse } from './views/caisse.js';
 import { vPlus } from './views/plus.js';
 import { vRapports } from './views/rapports.js';
+import { vTournee } from './views/tournee.js';
 import { sheetAgent } from './sheets/agent.js';
 import { sheetOp } from './sheets/entry.js';
 import { applyState } from './sheets/settings.js';
@@ -20,7 +21,8 @@ const VIEWS = {
   agents: { t: 'Agents', f: vAgents, tab: 'agents' },
   caisse: { t: 'Caisse', f: vCaisse, tab: 'caisse', ok: () => owner() },
   plus: { t: 'Plus', f: vPlus, tab: 'plus' },
-  rapports: { t: 'Rapports', f: vRapports, tab: 'plus', ok: () => can('rep') }
+  rapports: { t: 'Rapports', f: vRapports, tab: 'plus', ok: () => can('rep') },
+  tournee: { t: 'Tournée', f: vTournee, get tab() { return owner() ? 'plus' : 'tournee'; }, ok: () => canTour() }
 };
 export function go(v) {
   if (!VIEWS[v] || (VIEWS[v].ok && !VIEWS[v].ok())) v = 'accueil';
@@ -30,10 +32,11 @@ export function go(v) {
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS[v] && v !== S.view) go(v); });
 
 function tabs() {
-  const pend = owner() ? pending().length : 0;
+  const pend = canVal() ? pending().length : 0;
   const list = [['accueil', 'home', 'Accueil', pend], ['agents', 'users', 'Agents']];
   list.push(['+', 'plus', 'Saisie']);
   if (owner()) list.push(['caisse', 'wallet', 'Caisse']);
+  else if (canTour()) list.push(['tournee', 'car', 'Tournée']);
   list.push(['plus', 'grid', 'Plus']);
   const cur = (VIEWS[S.view] || {}).tab;
   const mk = ([k, ic, l, badge]) => k === '+'
@@ -103,6 +106,14 @@ async function boot() {
   };
   ['agents', 'dep', 'pay', 'ver'].forEach(k => X.store.sub(k, on(k)));
   if (owner()) X.store.sub('own', on('own'));
+  else if (X.cloud) {
+    /* L'opérateur ne lit pas la collection own : la base lui donne seulement réglages utiles, promesses, clôtures et ses lignes d'encaisseur. */
+    let tm = 0;
+    const loadOwn = async () => { try { const r = await X.sb.rpc('op_view'); if (!r.error && r.data) { S.own = Object.assign({}, r.data.mine || {}, { cfg: r.data.cfg || {}, prom: r.data.prom || {}, clos: r.data.clos || {} }); changed(); } } catch (e) {} };
+    X.reloadOwn = () => { clearTimeout(tm); tm = setTimeout(loadOwn, 400); };
+    loadOwn(); setInterval(loadOwn, 60000);
+    X.store.sub('pay', (docs, c) => { on('pay')(docs, c); X.reloadOwn(); });
+  }
 }
 boot();
 

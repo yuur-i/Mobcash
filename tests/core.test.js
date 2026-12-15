@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const C = require('../v2/js/core.js');
+const C = require(process.env.MOBCASH_CORE || '../v2/js/core.js');
 
 const DAY = C.DAY;
 const NOW = Date.UTC(2026, 11, 10, 12);
@@ -89,7 +89,7 @@ test('treasury: cash box, master balance and profit', () => {
   assert.equal(r.cash, 100000 + 30000 - 5000 + 4000 - 25000 - 1000 - 1500);
   assert.equal(r.master, 500000 - 50000 + 26000 + 2000);
   assert.deepEqual(r.held, { Ali: 3000 });
-  assert.deepEqual(r.profit, { com: 500, fx: 1000, sal: 1000, frais: 0, perso: 0, net: 500 });
+  assert.deepEqual(r.profit, { com: 500, fx: 1000, sal: 1000, frais: 0, perso: 0, veh: 0, net: 500 });
 });
 
 test('parseLine: Telegram message formats', () => {

@@ -1,6 +1,6 @@
 /* Saisie rapide au clavier : dépôt, paiement, retrait, je lui dois, payé à l'agent, correction. */
 import { C, $, h, setKids, num, fmt, uid, localISO, F, inp, chipRow } from '../lib.js';
-import { S, owner, can, active, findA, bal, mainName, noMain, cLim, closedDay } from '../state.js';
+import { S, owner, can, canTour, colName, active, findA, bal, mainName, noMain, cLim, closedDay } from '../state.js';
 import { proofFields, withProof } from './proofs.js';
 import { sheet, close, toast, copy } from '../ui.js';
 import { merge } from '../store.js';
@@ -8,14 +8,17 @@ import { merge } from '../store.js';
 const KL = { dep: 'Dépôt', p: 'Paiement reçu', w: 'Retrait payé par moi', r: 'Correction', d: 'Je lui dois', o: 'Payé à l’agent' };
 const WITH_CASH = ['dep', 'p', 'd', 'o'];
 
-export function sheetOp(kind, agentId, cash) {
+export function sheetOp(kind, agentId, cash, opts) {
+  opts = opts || {};
   S.sheetAgent = null;
-  if (!owner()) kind = 'dep';
+  const opCol = !owner() && canTour();
+  if (!owner() && !(opCol && kind === 'p')) kind = 'dep';
+  if (opCol && kind === 'p') opts.col = colName();
   const act = active();
   if (!act.length) { toast('Ajoutez d’abord un agent.'); return; }
   const t0 = localISO(Date.now());
-  const st = { kind: kind || 'dep', a: agentId || act[0].id, c: cash || '', force: false, amt: '', neg: false, more: false, t: t0, note: '', col: '', pr: { pm: 'cash', ref: '', file: null } };
-  const kinds = owner() ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['w', 'Retrait payé'], ['d', 'Je lui dois'], ['o', 'Payé à l’agent'], ['r', 'Correction']] : [['dep', 'Dépôt']];
+  const st = { kind: kind || 'dep', a: agentId || act[0].id, c: cash || '', force: false, amt: '', neg: false, more: !!opts.col, t: t0, note: '', col: opts.col || '', pr: { pm: 'cash', ref: '', file: null } };
+  const kinds = owner() ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['w', 'Retrait payé'], ['d', 'Je lui dois'], ['o', 'Payé à l’agent'], ['r', 'Correction']] : opCol ? [['dep', 'Dépôt'], ['p', 'Paiement reçu']] : [['dep', 'Dépôt']];
   const box = h('div', { class: 'form' });
   const sign = k => k === 'dep' || k === 'r' || k === 'o' ? 1 : -1;
 
@@ -33,18 +36,18 @@ export function sheetOp(kind, agentId, cash) {
     const a = findA(st.a) || act[0];
     const key = (t, k, cls, lab) => h('button', { class: 'key' + (cls ? ' ' + cls : ''), 'aria-label': lab, onclick: () => press(k || t) }, t);
     setKids(box,
-      kinds.length > 1 ? chipRow(kinds, st.kind, k => { st.kind = k; if (k !== 'r') st.neg = false; if (!WITH_CASH.includes(k)) st.c = ''; draw(); }, true) : null,
+      kinds.length > 1 ? chipRow(kinds, st.kind, k => { st.kind = k; if (opCol) st.col = k === 'p' ? colName() : ''; if (k !== 'r') st.neg = false; if (!WITH_CASH.includes(k)) st.c = ''; draw(); }, true) : null,
       F('Agent', h('select', { id: 'oAg', onchange: e => { st.a = e.target.value; st.c = ''; draw(); } }, act.map(x => h('option', { value: x.id, selected: x.id === a.id }, x.n + (can('det') ? (x.c.debt < 0 ? ' — ' : ' — reste ') + bal(x.c.debt) : ''))))),
       WITH_CASH.includes(st.kind) && a.cash && a.cash.length ? chipRow((st.kind === 'dep' && noMain(a) ? [] : ['']).concat(a.cash).map(n => [n, n || (st.kind === 'dep' ? mainName(a) : 'Tout l’agent')]), st.c, n => { st.c = n; draw(); }, true) : null,
       h('div', { class: 'disp' }, h('small', { id: 'oHead' }), h('b', { id: 'oDisp' }), h('p', { class: 'hint', id: 'oPrev' })),
       h('div', { class: 'pad' }, key('7'), key('8'), key('9'), key('←', 'del', '', 'Effacer'), key('4'), key('5'), key('6'), key('m', 'm', 'km', 'm : millions de centimes'), key('1'), key('2'), key('3'), key('000'),
         st.kind === 'r' ? key('±', '±', '', 'Changer le signe') : key(',', ',', '', 'Virgule'), key('0'), h('button', { class: 'key ok', id: 'oSave', onclick: save }, 'VALIDER')),
       h('button', { class: 'btn s', style: 'align-self:flex-start', onclick: () => { st.more = !st.more; draw(); } }, st.more ? 'Masquer les options' : 'Date, note' + (st.kind === 'p' ? ', encaisseur, mode, preuve' : owner() ? ', preuve' : '')),
-      st.more && st.kind === 'p' ? F('Encaissé par (laisser vide si c’est vous)', h('input', { id: 'oCol', value: st.col, autocomplete: 'off', list: 'colList', placeholder: 'Moi', oninput: e => { st.col = e.target.value.trim(); } })) : null,
+      st.more && st.kind === 'p' ? F('Encaissé par' + (owner() ? ' (laisser vide si c’est vous)' : ''), h('input', { id: 'oCol', value: st.col, autocomplete: 'off', list: 'colList', placeholder: 'Moi', disabled: !owner(), oninput: e => { st.col = e.target.value.trim(); } })) : null,
       st.more && st.kind === 'p' ? h('datalist', { id: 'colList' }, Array.from(new Set(S.P.filter(x => x.col).map(x => x.col))).map(n => h('option', { value: n }))) : null,
       st.more ? F('Date et heure', inp('oT', st.t, { type: 'datetime-local', oninput: e => { st.t = e.target.value; prev(); } })) : null,
       st.more ? F('Note', inp('oNote', st.note, { oninput: e => { st.note = e.target.value.trim(); prev(); } })) : null,
-      st.more && owner() && ['p', 'o', 'w', 'dep'].includes(st.kind) ? proofFields(st.pr, st.kind !== 'dep', draw) : null);
+      st.more && (owner() ? ['p', 'o', 'w', 'dep'].includes(st.kind) : opCol && st.kind === 'p') ? proofFields(st.pr, st.kind !== 'dep', draw) : null);
     box.querySelectorAll('.chips.scroll .chip[aria-pressed="true"]').forEach(e => { const row = e.parentNode; row.scrollLeft = Math.max(0, e.offsetLeft - (row.clientWidth - e.offsetWidth) / 2); });
     prev();
   }
@@ -77,9 +80,9 @@ export function sheetOp(kind, agentId, cash) {
     const tv = st.t, t = !tv || tv === localISO(Date.now()) || tv === t0 ? Date.now() : (Date.parse(tv) || Date.now()), id = uid(), day = C.dayKey(t), n = st.note;
     const a = findA(st.a), after = a.c.debt + sign(st.kind) * m;
     const lc = closedDay(t) ? { lc: 1 } : {};
-    withProof(owner() ? st.pr : {}, day, extra => {
+    withProof(owner() || (opCol && st.kind === 'p') ? st.pr : {}, day, extra => {
       if (st.kind === 'dep') merge('dep', day, { o: { [id]: Object.assign({ a: st.a, c: st.c, m: m, t: t, by: owner() ? 'o' : 's', n: n }, lc, extra) } });
-      else merge('pay', day, { o: { [id]: Object.assign({ k: st.kind, a: st.a, m: m, t: t, n: n }, st.kind === 'p' && st.col ? { col: st.col } : {}, st.kind !== 'w' && st.kind !== 'r' && st.c ? { c: st.c } : {}, lc, extra) } });
+      else merge('pay', day, { o: { [id]: Object.assign({ k: st.kind, a: st.a, m: m, t: t, n: n }, owner() ? {} : { by: 's' }, st.kind === 'p' && st.col ? { col: st.col } : {}, st.kind !== 'w' && st.kind !== 'r' && st.c ? { c: st.c } : {}, lc, extra) } });
     });
     const msg = st.kind === 'o' ? 'Payé ' + fmt(m) + ' à ' + a.n + (after < 0 ? ' — Je vous dois encore ' + fmt(-after) : after > 0 ? ' — Reste ' + fmt(after) : ' — Nous sommes à jour')
       : st.kind === 'd' ? 'Je vous dois ' + fmt(m) + (after < 0 ? ' — Total dû : ' + fmt(-after) : ' — Reste ' + fmt(after))
@@ -89,8 +92,8 @@ export function sheetOp(kind, agentId, cash) {
     sheet('Enregistré',
       h('section', { class: 'hero' }, h('span', { class: 'eyebrow' }, a.n + (st.c ? ' › ' + st.c : '')),
         h('div', { class: 'big' + (det && after < 0 ? ' owe' : '') }, num(det ? Math.abs(after) : m), h('small', null, 'DA')),
-        h('p', { class: 'meta' }, !det ? 'Dépôt enregistré' : after < 0 ? 'Je lui dois maintenant' : 'Nouveau reste à payer')),
-      h('div', { class: 'acts grid' }, h('button', { class: 'btn p', onclick: () => sheetOp(st.kind, st.a, st.c) }, 'Nouvelle saisie'),
+        h('p', { class: 'meta' }, !det ? (st.kind === 'p' ? 'Paiement enregistré' : 'Dépôt enregistré') : after < 0 ? 'Je lui dois maintenant' : 'Nouveau reste à payer')),
+      h('div', { class: 'acts grid' }, h('button', { class: 'btn p', onclick: () => sheetOp(st.kind, st.a, st.c, st.col ? { col: st.col } : {}) }, 'Nouvelle saisie'),
         msg ? h('button', { class: 'btn', onclick: () => copy(msg) }, 'Copier pour Telegram') : null, h('button', { class: 'btn', onclick: close }, 'Terminé')),
       msg ? h('p', { class: 'hint n' }, msg) : null);
   }

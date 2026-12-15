@@ -25,7 +25,7 @@ export function vRapports() {
   if (owner()) {
     const pr = C.treasury(S.cfg, S.D, S.P, S.O, r).profit;
     right.push(h('section', { class: 'card' }, h('div', { class: 'sec-h' }, h('h2', null, 'Bénéfice de la période')), h('div', { class: 'big ' + (pr.net < 0 ? 'pos' : 'neg') }, (pr.net < 0 ? '−' : '') + num(Math.abs(pr.net)), h('small', null, 'DA')),
-      h('div', { class: 'rows', style: 'margin-top:8px' }, [['Ma part des commissions', pr.com], ['Gain de change USDT', pr.fx], ['Salaire ' + opName(), -pr.sal], ['Frais', -pr.frais]].map(([l, v]) => h('div', { class: 'row' }, h('div', { class: 'g' }, l), h('div', { class: 'v' }, (v < 0 ? '−' : '') + num(Math.abs(v)))))),
+      h('div', { class: 'rows', style: 'margin-top:8px' }, [['Ma part des commissions', pr.com], ['Gain de change USDT', pr.fx], ['Salaire ' + opName(), -pr.sal], ['Frais', -pr.frais]].concat(pr.veh ? [['Véhicule (tournée)', -pr.veh]] : []).map(([l, v]) => h('div', { class: 'row' }, h('div', { class: 'g' }, l), h('div', { class: 'v' }, (v < 0 ? '−' : '') + num(Math.abs(v)))))),
       pr.perso ? h('p', { class: 'hint' }, 'Retraits personnels (hors bénéfice) : ' + fmt(pr.perso)) : null));
     right.push(forecastCard(), anomaliesCard());
     left.push(profitCard(r), limitsCard(), targetsCard());
