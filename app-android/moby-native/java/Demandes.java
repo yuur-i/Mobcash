@@ -78,7 +78,7 @@ public final class Demandes {
     static void poll(Context c) {
         if (key(c).isEmpty()) return;
         try {
-            JSONObject r = new JSONObject(http(c, "GET", "?app=pending", null));
+            JSONObject r = new JSONObject(http(c, "GET", "?app=pending&recent=1", null));
             JSONArray items = r.optJSONArray("items");
             if (items == null) return;
             SharedPreferences p = prefs(c);
@@ -98,10 +98,41 @@ public final class Demandes {
             // Demandes tranchées ailleurs (Telegram, autre téléphone) : on retire leur notification.
             for (String id : seen) if (!now.contains(id)) nm.cancel(id.hashCode());
             p.edit().putStringSet("seen", now).apply();
+            decided(c, nm, r.optJSONArray("decided"));
             lastError = ""; lastOk = System.currentTimeMillis();
         } catch (Exception e) {
             lastError = e.getClass().getSimpleName() + " " + e.getMessage();
         }
+    }
+
+    /**
+     * Demandes déjà tranchées par quelqu'un d'autre (ex. Salim sur sa carte Telegram, souvent en moins de 30 s) :
+     * notification d'information « Validé par Salim », une seule fois par demande. Les décisions d'adem sont ignorées.
+     */
+    static void decided(Context c, NotificationManager nm, JSONArray list) throws Exception {
+        if (list == null) return;
+        SharedPreferences p = prefs(c);
+        boolean first = !p.getBoolean("decInit", false);
+        Set<String> done = new HashSet<>(p.getStringSet("dec", new HashSet<>()));
+        Set<String> keep = new HashSet<>();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject it = list.getJSONObject(i);
+            String id = it.optLong("chat_id") + ":" + it.optLong("message_id");
+            keep.add(id);
+            if (first || done.contains(id)) continue;
+            String who = it.isNull("decided_by") ? "" : it.optString("decided_by");
+            if (who.toLowerCase(Locale.ROOT).contains("adem")) continue;
+            channel(c);
+            boolean ok = "a".equals(it.optString("decision"));
+            String title = (ok ? "✅ Validé" : "❌ Refusé") + (who.isEmpty() ? "" : " par " + who) + " · "
+                + it.optString("agent", it.optString("chat_title")) + " · " + da(it.optLong("total"));
+            String text = "« " + it.optString("text") + " » · " + it.optString("chat_title");
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH) : new Notification.Builder(c);
+            b.setSmallIcon(android.R.drawable.stat_notify_more).setContentTitle(title).setContentText(text)
+             .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(openMoby(c));
+            nm.notify(id.hashCode(), b.build());
+        }
+        p.edit().putStringSet("dec", keep).putBoolean("decInit", true).apply();
     }
 
     static void show(Context c, NotificationManager nm, JSONObject it) throws Exception {
