@@ -12,7 +12,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 
-/** Tourne en arrière-plan (notification discrète) et vérifie les demandes Telegram toutes les 30 s. */
+/** Tourne en arrière-plan (notification discrète) et vérifie les demandes Telegram toutes les 15 s. */
 public class NotifService extends Service {
     static final String CH = "moby_veille";
     static volatile boolean running = false;
@@ -43,7 +43,7 @@ public class NotifService extends Service {
             if (!running) return;
             final Context app = getApplicationContext();
             new Thread(() -> Demandes.poll(app)).start();
-            h.postDelayed(this, 30000);
+            h.postDelayed(this, 15000);
         }
     };
 
