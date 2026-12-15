@@ -43,6 +43,7 @@ if (!xml.includes('dz.mobcash.agents.auto.AutoActivity')) {
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/mobcash_accessibility" />
         </service>
+        <receiver android:name="dz.mobcash.agents.auto.DecideReceiver" android:exported="false" />
         <receiver android:name="dz.mobcash.agents.auto.BootReceiver" android:exported="true">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
