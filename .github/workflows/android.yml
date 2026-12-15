@@ -42,6 +42,7 @@ jobs:
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json; echo "google-services.json ajouté"; else echo "Pas de Firebase : les notifications push seront inactives"; fi
       - run: npx cap sync android
+      - run: node scripts/moby.js
       - run: node scripts/shrink.js
       - name: Clé de signature stable (pour installer les mises à jour par-dessus)
         env:

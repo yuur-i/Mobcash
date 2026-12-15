@@ -46,7 +46,7 @@ public class PayerService extends Service {
         site = new SiteWeb(this, new WebView(this), true, this::onEvent);
         site.home();
         h.postDelayed(watch, 1000);
-        h.postDelayed(demandes, 5000);
+        // Demandes Telegram : désormais affichées par Moby (moby-native/NotifService), plus par AutoMob.
     }
 
     @Override public int onStartCommand(Intent i, int f, int id) { return START_STICKY; }
