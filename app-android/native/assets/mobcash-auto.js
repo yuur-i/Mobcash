@@ -67,7 +67,9 @@
     };
     const site = async (path, body) => {
       const r = await fetch(path, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify(body) });
-      const j = await r.json();
+      const t = await r.text();
+      if (!t) throw new Error('réponse vide du site (HTTP ' + r.status + ')');
+      let j; try { j = JSON.parse(t); } catch (_) { throw new Error('réponse non JSON du site (HTTP ' + r.status + ') : ' + t.slice(0, 60)); }
       if (j && j.is_guest) { N.event('DECONNECTE'); throw new Error('DECONNECTE'); }
       return j;
     };
@@ -98,10 +100,10 @@
           say(`dépôt ${amount} DA → ${epos.cashdeskName}…`);
           const res = await site('/admin/cashbox/imperiumreplenish', { agent_from: MASTER, kassa_to: epos.cashdeskId, fingroup_to: epos.finGroupId, summa: amount });
           if (res && res.success) { await done(true, `${epos.cashdeskName} #${epos.cashdeskId} (téléphone)`, null); say(`OK ${amount} DA → ${epos.cashdeskName}`); N.event('PAID:' + amount + ' DA → ' + epos.cashdeskName); setTimeout(() => sync(1), 3000); }
-          else { await done(false, null, 'Refusé par le site : ' + ((res && res.message) || 'sans message')); say('refusé par le site'); }
+          else { await done(false, null, 'Refusé par le site [téléphone] : ' + ((res && res.message) || 'sans message')); say('refusé par le site'); }
         } catch (e) {
           // Statut incertain : erreur pour vérification manuelle, jamais de nouvel essai automatique.
-          await done(false, null, (e.message === 'DECONNECTE' ? 'Site déconnecté (téléphone)' : 'Erreur : ' + e.message) + ' (vérifier Deposit history)');
+          await done(false, null, (e.message === 'DECONNECTE' ? 'Site déconnecté' : 'Erreur : ' + e.message) + ' [téléphone] (vérifier Deposit history)');
           say('erreur : ' + e.message);
         }
       } catch (e) { say('erreur file : ' + e.message); } finally { busy = false; }

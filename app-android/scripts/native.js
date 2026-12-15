@@ -12,7 +12,7 @@ copyDir(path.join(root, 'native', 'assets'), path.join(main, 'assets'));
 copyDir(path.join(root, 'native', 'res', 'xml'), path.join(main, 'res', 'xml'));
 fs.writeFileSync(path.join(main, 'res', 'values', 'mobcash_auto.xml'),
   '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' +
-  '    <string name="mobcash_accessibility_desc">AutoMob ouvre Reddy pour lire le code de connexion au site, puis revient dans Mobcash. Aucune autre action.</string>\n' +
+  '    <string name="mobcash_accessibility_desc">AutoMob ouvre Reddy pour lire le code de connexion au site, puis revient dans AutoMob. Aucune autre action.</string>\n' +
   '</resources>\n');
 
 const manifest = path.join(main, 'AndroidManifest.xml');
@@ -53,7 +53,7 @@ if (!xml.includes('dz.mobcash.agents.auto.AutoActivity')) {
 const gradle = path.join(root, 'android', 'app', 'build.gradle');
 let g = fs.readFileSync(gradle, 'utf8');
 if (!g.includes('security-crypto')) {
-  g += "\ndependencies {\n    implementation 'androidx.security:security-crypto:1.0.0'\n}\n";
+  g += "\ndependencies {\n    implementation 'androidx.security:security-crypto:1.0.0'\n    implementation \"androidx.webkit:webkit:$androidxWebkitVersion\"\n}\n";
   fs.writeFileSync(gradle, g);
 }
 // APK séparée « AutoMob » : autre identifiant d'appli, une seule icône (l'écran Auto).
