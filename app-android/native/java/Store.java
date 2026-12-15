@@ -35,6 +35,11 @@ public final class Store {
     /** Code reçu après « since » (ms), sinon null. */
     public static String codeSince(long since) { return (lastCode != null && lastCodeAt >= since) ? lastCode : null; }
 
+    /* Connexion en attente d'un code (rempli par PayerService) */
+    private static volatile boolean waiting = false;
+    public static void waitingCode(boolean w) { waiting = w; }
+    public static boolean waitingCode() { return waiting; }
+
     /* État affiché dans l'écran Mobcash Auto */
     private static volatile String status = "arrêté";
     public static void status(String s) { status = s; }

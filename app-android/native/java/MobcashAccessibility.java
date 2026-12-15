@@ -17,6 +17,7 @@ import java.util.regex.Matcher;
 public class MobcashAccessibility extends AccessibilityService {
     static volatile MobcashAccessibility instance;
     private volatile boolean hunting = false;
+    private volatile String reddyPkg = null;
     private volatile long huntSince = 0;
     private final Handler h = new Handler(Looper.getMainLooper());
 
@@ -35,6 +36,7 @@ public class MobcashAccessibility extends AccessibilityService {
         Intent i = s.getPackageManager().getLaunchIntentForPackage(pkg);
         if (i == null) return false;
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        s.reddyPkg = pkg;
         s.hunting = true; s.huntSince = System.currentTimeMillis();
         Store.status("ouverture de Reddy pour lire le code…");
         s.startActivity(i);
@@ -61,7 +63,7 @@ public class MobcashAccessibility extends AccessibilityService {
     private void scan() {
         if (!hunting) return;
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null || root.getPackageName() == null || !OtpListener.isReddy(root.getPackageName().toString(), null)) return;
+        if (root == null || root.getPackageName() == null || !root.getPackageName().toString().equals(reddyPkg)) return;
         StringBuilder sb = new StringBuilder();
         collect(root, sb, 0);
         // Le code le plus récent est en général le dernier affiché dans la conversation.

@@ -35,6 +35,13 @@ public class SiteWeb {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);          // garde images/scripts du site en cache
+        s.setUseWideViewPort(true);                        // site prévu pour ordinateur : page entière, zoomable
+        s.setLoadWithOverviewMode(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        web.setRendererPriorityPolicy(payer ? WebView.RENDERER_PRIORITY_WAIVED : WebView.RENDERER_PRIORITY_IMPORTANT, payer);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         web.addJavascriptInterface(new Bridge(events), "MobcashNative");

@@ -57,6 +57,13 @@ public class AutoActivity extends Activity {
             Store.status("réglages enregistrés");
         }));
 
+        EditText code = field("Code reçu (si non lu automatiquement)", "", false);
+        code.setInputType(InputType.TYPE_CLASS_NUMBER);
+        col.addView(code);
+        col.addView(button("Envoyer ce code au site", v -> {
+            String c = code.getText().toString().replaceAll("\\D", "");
+            if (c.length() >= 4) { PayerService.manualCode(c); code.setText(""); }
+        }));
         toggle = button("", v -> {
             if (PayerService.running) PayerService.stop(this); else PayerService.start(this);
             h.postDelayed(this::refresh, 500);
@@ -95,7 +102,8 @@ public class AutoActivity extends Activity {
         boolean notif = listeners != null && listeners.contains(new ComponentName(this, OtpListener.class).flattenToString());
         boolean acc = MobcashAccessibility.ready();
         boolean bat = ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName());
-        perms.setText((notif ? "✓" : "✗") + " Notifications   " + (acc ? "✓" : "✗") + " Accessibilité   " + (bat ? "✓" : "✗") + " Batterie");
+        perms.setText((notif ? "✓" : "✗") + " Notifications   " + (acc ? "✓" : "✗") + " Accessibilité   " + (bat ? "✓" : "✗") + " Batterie"
+                + (OtpListener.lastPkg.isEmpty() ? "" : "\nDernier code lu depuis : " + OtpListener.lastPkg));
     }
 
     TextView text(String s, int sp, boolean bold) {

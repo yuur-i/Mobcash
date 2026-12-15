@@ -1,9 +1,20 @@
 /* Saisie rapide au clavier : dépôt, paiement, retrait, je lui dois, payé à l'agent, correction. */
 import { C, $, h, setKids, num, fmt, uid, localISO, F, inp, chipRow } from '../lib.js';
-import { S, owner, can, canTour, colName, active, findA, bal, mainName, noMain, cLim, closedDay } from '../state.js';
+import { S, X, canPay, owner, can, canTour, colName, active, findA, bal, mainName, noMain, cLim, closedDay } from '../state.js';
 import { proofFields, withProof } from './proofs.js';
 import { sheet, close, toast, copy } from '../ui.js';
-import { merge } from '../store.js';
+import { merge, after as afterSave } from '../store.js';
+
+/* État du payeur (PC ou téléphone connecté à managment.io), relu au plus toutes les 60 s. */
+let siteSync = null, siteAt = 0;
+async function readSite() {
+  if (!canPay() || Date.now() - siteAt < 60000) return siteSync;
+  siteAt = Date.now();
+  try { const r = await X.sb.rpc('app_site_state', { p_day: C.dayKey(Date.now()) }); if (!r.error && r.data) siteSync = r.data.sync || {}; } catch (e) {}
+  return siteSync;
+}
+const siteOk = () => !!(siteSync && siteSync.last_push && Date.now() - new Date(siteSync.last_push).getTime() < 15 * 60000 && siteSync.logged_in !== false);
+const PAY_ERR = { annule: 'dépôt annulé', sans_caissier: 'pas de caissier', caissier_inconnu: 'caissier inconnu sur le site', montant: 'montant invalide', plafond: 'au-dessus du plafond : à payer à la main', introuvable: 'dépôt introuvable' };
 
 const KL = { dep: 'Dépôt', p: 'Paiement reçu', w: 'Retrait payé par moi', r: 'Correction', d: 'Je lui dois', o: 'Payé à l’agent' };
 const WITH_CASH = ['dep', 'p', 'd', 'o'];
@@ -17,8 +28,9 @@ export function sheetOp(kind, agentId, cash, opts) {
   const act = active();
   if (!act.length) { toast('Ajoutez d’abord un agent.'); return; }
   const t0 = localISO(Date.now());
-  const st = { kind: kind || 'dep', a: agentId || act[0].id, c: cash || '', force: false, amt: '', neg: false, more: !!opts.col, t: t0, note: '', col: opts.col || '', pr: { pm: 'cash', ref: '', file: null } };
-  const kinds = owner() ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['w', 'Retrait payé'], ['d', 'Je lui dois'], ['o', 'Payé à l’agent'], ['r', 'Correction']] : opCol ? [['dep', 'Dépôt'], ['p', 'Paiement reçu']] : [['dep', 'Dépôt']];
+  const st = { kind: kind || 'dep', a: agentId || act[0].id, c: cash || '', force: false, amt: '', neg: false, more: !!opts.col, t: t0, note: '', col: opts.col || '', pr: { pm: 'cash', ref: '', file: null }, site: canPay() };
+  readSite().then(() => { if (box.isConnected) prev(); });
+  const kinds = owner() ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['r', 'Correction']] : opCol ? [['dep', 'Dépôt'], ['p', 'Paiement reçu']] : [['dep', 'Dépôt']];
   const box = h('div', { class: 'form' });
   const sign = k => k === 'dep' || k === 'r' || k === 'o' ? 1 : -1;
 
@@ -48,6 +60,7 @@ export function sheetOp(kind, agentId, cash, opts) {
       kinds.length > 1 ? chipRow(kinds, st.kind, k => { st.kind = k; if (opCol) st.col = k === 'p' ? colName() : ''; if (k !== 'r') st.neg = false; if (!WITH_CASH.includes(k)) st.c = ''; draw(); }, true) : null,
       F('Agent', h('select', { id: 'oAg', onchange: e => { st.a = e.target.value; st.c = ''; draw(); } }, act.map(x => h('option', { value: x.id, selected: x.id === a.id }, x.n + (can('det') ? (x.c.debt < 0 ? ' — ' : ' — reste ') + bal(x.c.debt) : ''))))),
       WITH_CASH.includes(st.kind) && a.cash && a.cash.length ? chipRow((st.kind === 'dep' && noMain(a) ? [] : ['']).concat(a.cash).map(n => [n, n || (st.kind === 'dep' ? mainName(a) : 'Tout l’agent')]), st.c, n => { st.c = n; draw(); }, true) : null,
+      st.kind === 'dep' && canPay() ? chipRow([[true, 'Payer sur le site'], [false, 'Enregistrer seulement']], st.site, v => { st.site = v; draw(); }) : null,
       h('div', { class: 'disp' }, h('small', { id: 'oHead' }), h('b', { id: 'oDisp' }), h('p', { class: 'hint', id: 'oPrev' })),
       h('div', { class: 'chips scroll' }, suggestions(a).map(v => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(st.amt === String(v)), onclick: () => { st.amt = String(v); draw(); } }, num(v)))),
       h('div', { class: 'pad' }, key('7'), key('8'), key('9'), key('←', 'del', '', 'Effacer'), key('4'), key('5'), key('6'), key('00'), key('1'), key('2'), key('3'), key('000'),
@@ -67,7 +80,10 @@ export function sheetOp(kind, agentId, cash, opts) {
     $('#oHead').textContent = KL[st.kind] + ' · ' + a.n + (st.c ? ' › ' + st.c : st.kind === 'dep' && a.mn ? ' › ' + a.mn : '') + '';
     $('#oDisp').textContent = isFinite(m) ? (m < 0 ? '−' : '') + num(Math.abs(m)) + ' DA' : '0';
     el.className = 'hint'; btn.disabled = false;
+    const paySite = st.kind === 'dep' && st.site && canPay();
+    btn.textContent = paySite ? 'PAYER' : 'VALIDER';
     if (!isFinite(m)) { el.textContent = can('det') ? (a.c.debt < 0 ? 'Actuellement : ' : 'Reste actuel : ') + bal(a.c.debt) + ' · tapez le montant en DA ou touchez une suggestion' : 'Tapez le montant en DA ou touchez une suggestion'; btn.disabled = true; return; }
+    if (paySite && !st.c) { el.className = 'hint bad'; el.textContent = 'Choisissez le caissier à payer sur le site.'; btn.disabled = true; return; }
     if (st.kind === 'dep' && noMain(a) && !st.c) { el.className = 'hint bad'; el.textContent = 'Choisissez le caissier qui reçoit ce dépôt.'; btn.disabled = true; return; }
     const tSel = st.t && st.t !== t0 ? Date.parse(st.t) || Date.now() : Date.now();
     if (closedDay(tSel)) {
@@ -76,6 +92,7 @@ export function sheetOp(kind, agentId, cash, opts) {
     }
     const after = a.c.debt + sign(st.kind) * m;
     el.replaceChildren(...(can('det') ? [after < 0 ? 'après : ' : 'reste après : ', h('b', { class: 'n' }, bal(after))] : ['prêt à valider']));
+    if (paySite) el.append(siteOk() ? ' · payé tout de suite sur le site' : siteSync ? ' · management pas connecté : le paiement partira dès sa reconnexion' : ' · sera payé sur le site');
     const cl = st.kind === 'dep' && st.c ? cLim(a, st.c) : 0, cAfter = (a.c.byCash[st.c] || 0) + m;
     const overA = st.kind === 'dep' && a.lim && after > a.lim, overC = cl > 0 && cAfter > cl;
     if ((overA || overC) && !a.ovr) {
@@ -94,6 +111,13 @@ export function sheetOp(kind, agentId, cash, opts) {
       if (st.kind === 'dep') merge('dep', day, { o: { [id]: Object.assign({ a: st.a, c: st.c, m: m, t: t, by: owner() ? 'o' : 's', n: n }, lc, extra) } });
       else merge('pay', day, { o: { [id]: Object.assign({ k: st.kind, a: st.a, m: m, t: t, n: n }, owner() ? {} : { by: 's' }, st.kind === 'p' && st.col ? { col: st.col } : {}, st.kind !== 'w' && st.kind !== 'r' && st.c ? { c: st.c } : {}, lc, extra) } });
     });
+    const paySite = st.kind === 'dep' && st.site && canPay() && st.c;
+    const payLine = h('p', { class: 'hint' }, paySite ? 'Envoi au payeur du site…' : '');
+    if (paySite) afterSave(async () => {
+      let r; try { r = await X.sb.rpc('app_site_pay', { p_day: day, p_dep_id: id }); } catch (e) { r = { error: e }; }
+      const s = r.error ? 'Envoi au payeur refusé : utilisez « Payer sur le site » dans Site en direct.' : PAY_ERR[r.data] ? 'Pas payé sur le site : ' + PAY_ERR[r.data] + '.' : r.data === 'paid' ? 'Déjà payé sur le site.' : siteOk() ? 'Envoyé au payeur : payé sur le site dans les 15 secondes.' : 'En attente : sera payé dès que management sera reconnecté.';
+      payLine.textContent = s; if (r.error || PAY_ERR[r.data]) payLine.className = 'hint bad';
+    });
     const msg = st.kind === 'o' ? 'Payé ' + fmt(m) + ' à ' + a.n + (after < 0 ? ' — Je vous dois encore ' + fmt(-after) : after > 0 ? ' — Reste ' + fmt(after) : ' — Nous sommes à jour')
       : st.kind === 'd' ? 'Je vous dois ' + fmt(m) + (after < 0 ? ' — Total dû : ' + fmt(-after) : ' — Reste ' + fmt(after))
       : st.kind === 'p' ? 'Versé ' + fmt(m) + (after < 0 ? ' — Je vous dois ' + fmt(-after) : ' — Reste ' + fmt(after))
@@ -105,6 +129,7 @@ export function sheetOp(kind, agentId, cash, opts) {
         h('p', { class: 'meta' }, !det ? (st.kind === 'p' ? 'Paiement enregistré' : 'Dépôt enregistré') : after < 0 ? 'Je lui dois maintenant' : 'Nouveau reste à payer')),
       h('div', { class: 'acts grid' }, h('button', { class: 'btn p', onclick: () => sheetOp(st.kind, st.a, st.c, st.col ? { col: st.col } : {}) }, 'Nouvelle saisie'),
         msg ? h('button', { class: 'btn', onclick: () => copy(msg) }, 'Copier pour Telegram') : null, h('button', { class: 'btn', onclick: close }, 'Terminé')),
+      paySite ? payLine : null,
       msg ? h('p', { class: 'hint n' }, msg) : null);
   }
   /* Clavier physique (ordinateur) : chiffres, m, retour arrière, Entrée. */
