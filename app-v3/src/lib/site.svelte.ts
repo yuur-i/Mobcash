@@ -190,13 +190,19 @@ export async function repayer(id: string) {
 /** Efface les données de démo avant de charger les vraies. */
 export function viderDemo() {
   site.connecte = false; site.maitre = 0; site.soldes = {}; site.epos = []; site.paiements = []; site.historique = []; site.profit = []; site.carte = [];
+  // Dernier état du site gardé sur le téléphone : affiché tout de suite, remplacé dès la réponse de la base.
+  try { const c = JSON.parse(localStorage.getItem('moby-site') || 'null'); if (c && c.st) appliquerEtat(c.st); } catch (e) { /* copie illisible */ }
 }
 const STAT: Record<string, Statut> = { pending: 'attente', paying: 'cours', paid: 'paye', error: 'erreur' };
 export async function lireEtat() {
   if (!reel() || !etat.permPay) return;
   const r = await client().rpc('app_site_state', { p_day: C.dayKey(Date.now()) });
   if (r.error || !r.data) return;
-  const st = r.data, sync = st.sync || {};
+  try { localStorage.setItem('moby-site', JSON.stringify({ st: r.data })); } catch (e) { /* stockage plein */ }
+  appliquerEtat(r.data);
+}
+function appliquerEtat(st: any) {
+  const sync = st.sync || {};
   const frais = sync.last_push && Date.now() - new Date(sync.last_push).getTime() < 15 * 60000;
   site.connecte = !!frais && sync.logged_in !== false;
   site.depuis = sync.last_push ? new Date(sync.last_push).getTime() : Date.now();
