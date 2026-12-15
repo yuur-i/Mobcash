@@ -5,7 +5,7 @@ import * as C from './core';
 import { etat } from './etat.svelte';
 import { live, client, ecrire, uid, demanderSite } from './live.svelte';
 
-export type Statut = 'attente' | 'cours' | 'paye' | 'erreur' | 'local';
+export type Statut = 'attente' | 'lent' | 'cours' | 'paye' | 'erreur' | 'local';
 export interface PaiementSite { id: string; caissier: string; agent: string | null; m: number; t: number; statut: Statut; ref?: string; err?: string; retrait?: boolean }
 export interface Epos { n: string; id: number; del: boolean; enLigne?: boolean; login?: string; compte?: number; derniere?: number }
 
@@ -143,14 +143,14 @@ export async function payer(nom: string, m: number, motif = ''): Promise<string>
     if (e) return e;
     site.paiements = [{ id, caissier: nom, agent: mc.a.id, m, t, statut: 'attente' }, ...site.paiements];
     const r = await sb.rpc('app_site_pay', { p_day: jour, p_dep_id: id });
-    setTimeout(lireEtat, 1500);
+    suivre();
     if (r.error) return 'Dépôt enregistré, mais l’envoi au site a échoué. Réessayez avec « Re-payer ».';
     return ERREURS[r.data] ? 'Dépôt enregistré, pas payé : ' + ERREURS[r.data] : '';
   }
   if (etat.role !== 'proprietaire') return 'Ce caissier n’est relié à aucun agent : seul adem peut le payer.';
   const e = site.epos.find(x => x.n === nom);
   const r = await sb.rpc('app_site_pay_direct', { p_epos: e?.id, p_amount: m });
-  setTimeout(lireEtat, 1500);
+  suivre();
   if (r.error) return 'Demande refusée.';
   return ERREURS[r.data] || '';
 }
@@ -165,7 +165,7 @@ export async function retirer(nom: string, m: number): Promise<string> {
   }
   const e = site.epos.find(x => x.n === nom);
   const r = await client().rpc('app_site_withdraw', { p_epos: e?.id, p_amount: m });
-  setTimeout(lireEtat, 1500);
+  suivre();
   if (r.error) return 'Demande refusée.';
   return ERREURS[r.data] || '';
 }
@@ -177,7 +177,7 @@ export async function repayer(id: string) {
   const d = etat.depots.find(x => x.id === id);
   if (!d) return;
   await client().rpc('app_site_pay', { p_day: d.day, p_dep_id: id });
-  setTimeout(lireEtat, 1000);
+  suivre();
 }
 
 /* ---------- Lecture de l'état réel. ---------- */
@@ -202,9 +202,29 @@ export async function lireEtat() {
   site.carte = st.map || [];
   site.paiements = (st.pays || []).map((p: any, i: number) => ({
     id: p.dep_id || 'l' + i + p.at, caissier: nomSite(p.cashier), agent: null, m: Number(p.amount), t: new Date(p.at).getTime(),
-    statut: STAT[p.status] || 'attente', ref: p.ref || undefined, err: p.error || undefined, retrait: p.coll === 'wd'
+    statut: statutDe(p), ref: p.ref || undefined, err: p.error || undefined, retrait: p.coll === 'wd'
   }));
 }
+/* Une demande encore « pending » après 60 s : AutoMob ne l'a pas prise (téléphone éteint, déconnecté…). */
+function statutDe(p: any): Statut {
+  const s = STAT[p.status] || 'attente';
+  return s === 'attente' && Date.now() - new Date(p.at).getTime() > 60000 ? 'lent' : s;
+}
+
+/* Après un Payer / Retirer : relit l'état toutes les 2 s pendant 60 s au plus, jusqu'à ce que plus rien ne soit en cours. */
+let suivi: ReturnType<typeof setTimeout> | null = null, finSuivi = 0;
+export function suivre() {
+  finSuivi = Date.now() + 60000;
+  if (suivi) return;
+  const tour = async () => {
+    await lireEtat();
+    const encours = site.paiements.some(p => p.statut === 'attente' || p.statut === 'cours');
+    if (encours && Date.now() < finSuivi) suivi = setTimeout(tour, 2000);
+    else suivi = null;
+  };
+  suivi = setTimeout(tour, 1000);
+}
+
 /* Les paiements portent le nom du caissier Moby : on affiche le nom du site quand on le retrouve. */
 function nomSite(c: string) {
   if (!c) return '?';
@@ -259,5 +279,5 @@ export async function lireListeEpos() {
 }
 
 export const STATUTS: Record<Statut, [string, string]> = {
-  attente: ['En attente', 'retard'], cours: ['En cours', 'retard'], paye: ['Payé', 'recu'], erreur: ['Erreur', 'rouge'], local: ['Enregistré seulement', '']
+  attente: ['En attente', 'retard'], lent: ['En attente d’AutoMob', 'rouge'], cours: ['En cours', 'retard'], paye: ['Payé', 'recu'], erreur: ['Erreur', 'rouge'], local: ['Enregistré seulement', '']
 };
