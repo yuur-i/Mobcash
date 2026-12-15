@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { page, aller, role }: { page: string; aller: (p: string) => void; role: string } = $props();
+  let { page, aller, role, paye }: { page: string; aller: (p: string) => void; role: string; paye: boolean } = $props();
   const I = {
     payer: 'M3 7h18v12H3zM3 11h18M16 15h2',
     dettes: 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8',
@@ -9,7 +9,7 @@
   };
   // Un onglet d'action en premier, selon le rôle ; le reste est rangé dans Plus.
   const entrees = $derived([
-    role === 'proprietaire' ? { p: 'payer', t: 'Payer' } : { p: 'tournee', t: 'Tournée' },
+    ...(role === 'proprietaire' ? [{ p: 'payer', t: 'Payer' }] : [{ p: 'tournee', t: 'Tournée' }, ...(paye ? [{ p: 'payer', t: 'Payer' }] : [])]),
     { p: 'dettes', t: 'Dettes' }, { p: 'journal', t: 'Journal' }, { p: 'plus', t: 'Plus' }
   ] as { p: keyof typeof I; t: string }[]);
   const actif = $derived(page === 'caisse' || page === 'saisie' || (page === 'tournee' && role === 'proprietaire') ? 'plus' : page);
