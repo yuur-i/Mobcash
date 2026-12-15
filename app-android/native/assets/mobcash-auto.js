@@ -58,7 +58,7 @@
     if (!cfg.payer) { say('connecté au site'); return; }
     if (!cfg.key) { say('clé payeur manquante dans AutoMob'); return; }
     const SB_URL = cfg.sbUrl, SB_ANON = cfg.sbAnon, SITE_KEY = cfg.key;
-    const SUPERAGENT = 133463, MASTER = 173147, EVERY_MS = 15000;
+    const SUPERAGENT = 133463, MASTER = 173147, EVERY_MS = 3000; // file des paiements interrogée toutes les 3 s
     const rpc = async (fn, args) => {
       const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SB_ANON, Authorization: 'Bearer ' + SB_ANON, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
       const t = await r.text();
