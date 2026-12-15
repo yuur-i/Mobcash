@@ -36,6 +36,10 @@
   const max = $derived(Math.max(1, ...lignes.map(x => Math.abs(x[tri]))));
   const actifs = $derived(lignes.filter(x => x.depIn > 0).length);
 
+  // Commission par jour (rapport réel seulement ; en démo, une courbe d'exemple).
+  const parJour = $derived(site.profitReel ? site.profitJours.filter(x => { const t = new Date(x.j + 'T12:00').getTime(); return t >= p[2] && t <= p[3] + J; })
+    : Array.from({ length: Math.min(31, Math.max(1, Math.round((p[3] - p[2]) / J))) }, (_, i) => ({ j: C.dayKey(p[2] + i * J), depIn: 0, commission: Math.round(tot('commission') / Math.max(1, Math.round((p[3] - p[2]) / J)) * (0.7 + ((i * 37) % 60) / 100)) })));
+  const maxJ = $derived(Math.max(1, ...parJour.map(x => x.commission)));
   function exporter() {
     const l = [['Caissier', 'Dépôts joueurs', 'Retraits joueurs', 'Net', 'Commission', 'Rechargé par Moby'], ...lignes.map(x => [x.nom, x.depIn, x.depOut, x.net, x.commission, x.recharge])];
     const csv = '﻿' + l.map(r => r.join(';')).join('\n');
@@ -59,6 +63,16 @@
       <span><small>Caissiers actifs</small><b class="chiffre">{actifs} / {lignes.length}</b></span>
     </div>
   </section>
+
+  {#if parJour.length > 1}
+    <section class="carte bloc">
+      <h2>Commission par jour</h2>
+      <div class="graphe" role="img" aria-label="Commission par jour">
+        {#each parJour as x (x.j)}<span class="col" title="{x.j} : {DA(x.commission)}"><span class="b" style="height:{Math.max(2, (x.commission / maxJ) * 100)}%"></span></span>{/each}
+      </div>
+      <div class="axe"><small class="discret">{parJour[0].j.slice(8)}/{parJour[0].j.slice(5, 7)}</small><small class="discret">meilleur jour {DA(maxJ)}</small><small class="discret">{parJour[parJour.length - 1].j.slice(8)}/{parJour[parJour.length - 1].j.slice(5, 7)}</small></div>
+    </section>
+  {/if}
 
   <div class="filtres">{#each TRIS as [v, t]}<button class="puce" aria-pressed={tri === v} onclick={() => (tri = v)}>{t}</button>{/each}</div>
 
@@ -98,5 +112,9 @@
   .barre { height: 6px; border-radius: 3px; background: var(--fond); overflow: hidden; }
   .barre span { display: block; height: 100%; background: var(--heros, var(--action)); border-radius: 3px; }
   small { font-size: 12px; }
+  .graphe { display: flex; align-items: flex-end; gap: 3px; height: 90px; }
+  .graphe .col { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+  .graphe .b { width: 100%; border-radius: 3px 3px 0 0; background: var(--heros, var(--action)); }
+  .axe { display: flex; justify-content: space-between; margin-top: 6px; }
   .note { font-size: 13px; margin-top: 10px; }
 </style>

@@ -25,7 +25,7 @@
 
   onMount(() => { demarrer(); });
   // Après une connexion faite depuis l'écran de connexion.
-  $effect(() => { if (live.mode === 'pret' && !lance) { lance = true; viderDemo(); lireEtat(); lireHistorique(); setInterval(lireEtat, 30000); setInterval(lireHistorique, 300000); } });
+  $effect(() => { if (live.mode === 'pret' && !lance) { lance = true; viderDemo(); lireEtat(); lireHistorique(30); setInterval(lireEtat, 30000); setInterval(() => lireHistorique(30), 300000); } });
   let lance = false;
 
   appliquer();
