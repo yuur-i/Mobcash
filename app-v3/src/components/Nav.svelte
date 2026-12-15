@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onglets, ongletDe } from '../lib/onglets';
   let { page, aller, role, paye }: { page: string; aller: (p: string) => void; role: string; paye: boolean } = $props();
   const I = {
     accueil: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -10,27 +11,28 @@
     plus: 'M5 12h.01M12 12h.01M19 12h.01'
   };
   // Un onglet d'action en premier, selon le rôle ; le reste est rangé dans Plus.
-  const entrees = $derived([
-    { p: 'accueil', t: 'Accueil' },
-    ...(role === 'proprietaire' ? [{ p: 'payer', t: 'Payer' }, { p: 'site', t: 'Site' }] : [{ p: 'tournee', t: 'Tournée' }, ...(paye ? [{ p: 'payer', t: 'Payer' }] : [])]),
-    { p: 'dettes', t: 'Dettes' }, { p: 'plus', t: 'Plus' }
-  ] as { p: keyof typeof I; t: string }[]);
-  const actif = $derived(page === 'caisse' || page === 'saisie' || page === 'journal' || (page === 'tournee' && role === 'proprietaire') ? 'plus' : page);
+  const entrees = $derived(onglets(role, paye));
+  const actif = $derived(ongletDe(page, role));
 </script>
 
 <nav aria-label="Navigation principale">
   {#each entrees as e (e.p)}
     <button class:actif={actif === e.p} onclick={() => aller(e.p)} aria-current={actif === e.p ? 'page' : undefined}>
-      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={I[e.p]} /></svg>
+      <span class="icone"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={I[e.p]} /></svg></span>
       <span>{e.t}</span>
     </button>
   {/each}
 </nav>
 
 <style>
-  nav { position: fixed; inset-inline: 0; bottom: 0; display: flex; justify-content: space-around;
-        background: var(--surface); border-top: 1px solid var(--bord); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); z-index: 10; }
-  button { flex: 1; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; border-radius: 12px;
-           color: var(--encre-2); font-size: 12px; font-weight: 600; min-height: 56px; cursor: pointer; }
-  button.actif { color: var(--action); background: var(--action-doux); }
+  nav { position: fixed; inset-inline: 0; bottom: 0; display: flex; justify-content: space-around; z-index: 10;
+        background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+        border-top: 1px solid var(--bord); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
+  button { flex: 1; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0;
+           color: var(--encre-2); font-size: 12px; font-weight: 600; min-height: 56px; cursor: pointer; transition: color .15s; }
+  .icone { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 999px; transition: background .2s, transform .15s; }
+  button:active .icone { transform: scale(.92); }
+  button.actif { color: var(--action); }
+  button.actif .icone { background: var(--action-doux); }
+  svg { width: 24px; height: 24px; }
 </style>

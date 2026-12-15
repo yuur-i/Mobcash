@@ -17,8 +17,12 @@
     const n = new Map<string, number>();
     for (const d of etat.depots) if (!d.x && d.c && d.t > Date.now() - 30 * 86400000) n.set(d.a + '|' + d.c, (n.get(d.a + '|' + d.c) || 0) + (d.t > Date.now() - SEMAINE ? 3 : 1));
     const f = (x: Item) => (x.a ? n.get(x.a.id + '|' + x.cm) || 0 : 0);
-    return [...caissiers].sort((x, y) => f(y) - f(x) || reste(y) - reste(x)).slice(0, 6);
+    return [...caissiers].sort((x, y) => f(y) - f(x) || court(x).localeCompare(court(y), 'fr'));
   });
+  // Les plus utilisés d'abord, puis par ordre alphabétique.
+  const liste = $derived(frequents);
+  // Nom du caissier sans la ville du site (« El Kseur - KMS-LaFac » → « KMS-LaFac »).
+  function court(x: Item) { return x.cm || x.c.replace(/^.*? - /, ''); }
 
   let choix = $state<Item | null>(null);
   // Arrivée depuis la fiche d'un agent ou d'un caissier du site : caissier déjà choisi.
@@ -26,7 +30,7 @@
     if (etat.preCaissier) { const p = etat.preCaissier; choix = caissiers.find(x => x.c === p) || caissiers.find(x => x.cm === p) || null; etat.preCaissier = ''; }
   });
   let q = $state(''), saisie = $state(''), message = $state(''), envoi = $state(false), accord = $state(false), motif = $state('');
-  const recherche = $derived(q ? caissiers.filter(x => (x.c + ' ' + x.cm + ' ' + (x.a?.n || '')).toLowerCase().includes(q.toLowerCase())) : []);
+  const recherche = $derived(q ? frequents.filter(x => (x.c + ' ' + x.cm).toLowerCase().includes(q.toLowerCase())) : []);
   const montant = $derived(Number(saisie || 0));
   const verif = $derived(choix && montant > 0 ? controle(choix.a, choix.cm, montant, accord, motif) : { bloque: '' } as { bloque: string; accord?: string });
   const closAujourdhui = $derived(!!etat.clos[dayKey(Date.now())] && etat.role === 'proprietaire');
@@ -64,29 +68,21 @@
 </script>
 
 {#if !choix}
-  <h2>Payer un caissier</h2>
+  <!-- Comme sur managment.io : une seule liste de caissiers, sans regroupement par agent. -->
+  <input class="recherche" type="search" placeholder="Chercher un caissier" bind:value={q} />
+  <h2>{q ? recherche.length + ' caissier(s)' : 'Caissiers · ' + caissiers.length}</h2>
   <div class="tuiles">
-    {#each frequents as x (x.c)}
-      <button class="tuile" onclick={() => choisir(x)}>
-        <b>{x.cm || x.c}</b>
-        <small class="discret">{x.a ? x.a.n : x.c + ' · pas relié'}</small>
-        <span class="chiffre" class:rouge={(site.soldes[x.c] || 0) < 10000}>site {DA(site.soldes[x.c] || 0)}</span>
+    {#each (q ? recherche : liste) as x (x.c)}
+      <button class="tuile carte" onclick={() => choisir(x)}>
+        <b>{court(x)}</b>
+        <span class="chiffre" class:rouge={(site.soldes[x.c] || 0) < 10000}>{DA(site.soldes[x.c] || 0)}</span>
       </button>
-    {/each}
+    {:else}<p class="vide discret">Aucun caissier trouvé.</p>{/each}
   </div>
-  <input class="recherche" type="search" placeholder="Chercher un caissier ou un agent" bind:value={q} />
-  {#if q}
-    <section class="carte">
-      {#each recherche as x (x.c)}
-        <button class="rang" onclick={() => choisir(x)}><span class="g"><b>{x.cm || x.c}</b><small class="discret">{x.a ? x.a.n + ' · ' + x.c : x.c + ' · pas relié'}</small></span>
-          <span class="chiffre" class:dette={reste(x) > 0}>{DA(reste(x))}</span></button>
-      {:else}<p class="vide discret">Aucun caissier trouvé.</p>{/each}
-    </section>
-  {/if}
 {:else}
   <section class="carte choisi">
-    <div class="g"><b class="nom">{choix.c}</b>
-      <small class="discret">{choix.a ? choix.a.n + ' › ' + choix.cm : 'Pas relié à un agent : hors dettes'} · solde site {DA(site.soldes[choix.c] || 0)}</small>
+    <div class="g"><b class="nom">{court(choix)}</b>
+      <small class="discret">Solde site {DA(site.soldes[choix.c] || 0)}{choix.a ? '' : ' · hors dettes'}</small>
       {#if reste(choix) > 0}<small class="dette">Doit déjà {DA(reste(choix))}</small>{/if}
     </div>
     <button class="btn secondaire" onclick={() => (choix = null)}>Changer</button>
@@ -137,13 +133,11 @@
 <style>
   .tuiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
   @media (min-width: 560px) { .tuiles { grid-template-columns: repeat(3, 1fr); } }
-  .tuile { min-height: 84px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; text-align: start;
-           background: var(--surface); border: 1px solid var(--bord); border-radius: var(--rayon); cursor: pointer; }
-  .tuile b { font-size: 17px; } .tuile small { font-size: 13px; } .tuile span { font-size: 14px; font-weight: 600; margin-top: auto; }
-  .tuile:active { border-color: var(--action); border-width: 2px; }
+  .tuile { min-height: 76px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; padding: 12px 14px; color: inherit; }
+  .tuile b { font-size: 16px; overflow-wrap: anywhere; } .tuile span { font-size: 14px; font-weight: 600; color: var(--encre-2); }
+  .tuile span.rouge { color: var(--rouge); }
+  .vide { grid-column: 1 / -1; }
   .recherche { width: 100%; min-height: 48px; border-radius: var(--rayon); border: 1px solid var(--bord); background: var(--surface); padding: 0 14px; margin-bottom: 12px; }
-  .rang { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; background: none; border: 0; border-bottom: 1px solid var(--bord); text-align: start; cursor: pointer; }
-  .rang:last-child { border-bottom: 0; }
   .vide { padding: 14px 16px; margin: 0; }
   .g { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   small { font-size: 13px; }
