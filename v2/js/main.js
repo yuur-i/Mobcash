@@ -1,6 +1,6 @@
 /* Mobcash — démarrage, navigation et rendu des écrans. */
 import { $, h, icon, setKids } from './lib.js';
-import { S, X, derive, owner, can, canTour, canVal, pending } from './state.js';
+import { S, X, derive, canPay, owner, can, canTour, canVal, pending } from './state.js';
 import { note, setSync } from './ui.js';
 import { mkLocal, mkRemote, mkSupa, after } from './store.js';
 import { loadUsers, localLogin, cloudLogin } from './auth.js';
@@ -34,13 +34,13 @@ window.addEventListener('hashchange', () => { const v = location.hash.slice(1); 
 function tabs() {
   const pend = canVal() ? pending().length : 0;
   const list = [['accueil', 'home', 'Accueil', pend], ['agents', 'users', 'Agents']];
-  list.push(['+', 'plus', owner() && X.cloud ? 'Payer' : 'Saisie']);
+  list.push(['+', 'plus', canPay() ? 'Payer' : 'Saisie']);
   if (owner()) list.push(['caisse', 'wallet', 'Caisse']);
   else if (canTour()) list.push(['tournee', 'car', 'Tournée']);
   list.push(['plus', 'grid', 'Plus']);
   const cur = (VIEWS[S.view] || {}).tab;
   const mk = ([k, ic, l, badge]) => k === '+'
-    ? h('button', { class: 'tab add', onclick: () => sheetOp('dep'), 'aria-label': owner() && X.cloud ? 'Payer un caissier' : 'Nouvelle saisie' }, h('span', { class: 'plus' }, icon('plus')), h('span', null, l))
+    ? h('button', { class: 'tab add', onclick: () => sheetOp('dep'), 'aria-label': canPay() ? 'Payer un caissier' : 'Nouvelle saisie' }, h('span', { class: 'plus' }, icon('plus')), h('span', null, l))
     : h('button', { class: 'tab', 'aria-current': cur === k ? 'page' : null, onclick: () => go(k) }, icon(ic), h('span', null, l), badge ? h('span', { class: 'dot' }, String(badge)) : null);
   setKids($('#tabbar'), list.map(mk));
   setKids($('#sideNav'), list.map(mk));

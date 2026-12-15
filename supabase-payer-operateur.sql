@@ -1,0 +1,5 @@
+-- Appliqué sur la base live le 15/12/2026 (demande d'adem : Salim peut payer sur le site).
+-- 1) can_pay_site() : propriétaire, ou opérateur avec la permission « pay ».
+-- 2) app_site_pay et app_site_state acceptent can_pay_site() (l'opérateur ne voit ni le solde master ni les écarts).
+-- 3) set_operator accepte la clé « pay » (case « Payer les caissiers sur le site » dans Réglages).
+-- Le texte exact des fonctions est celui des migrations op_can_pay_site et set_operator_allow_pay_perm.
