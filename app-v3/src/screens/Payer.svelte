@@ -3,6 +3,7 @@
   import { site, payer, repayer, relier, controle, STATUTS, PLAFOND } from '../lib/site.svelte';
   import { DA, heure } from '../lib/format';
   import { dayKey } from '../lib/core';
+  import { empiler, depiler } from '../lib/retour';
 
   const k = $derived(calcul());
   type Item = { c: string; a: any; cm: string };
@@ -27,7 +28,7 @@
   let choix = $state<Item | null>(null);
   // Arrivée depuis la fiche d'un agent ou d'un caissier du site : caissier déjà choisi.
   $effect(() => {
-    if (etat.preCaissier) { const p = etat.preCaissier; choix = caissiers.find(x => x.c === p) || caissiers.find(x => x.cm === p) || null; etat.preCaissier = ''; }
+    if (etat.preCaissier) { const p = etat.preCaissier, x = caissiers.find(x => x.c === p) || caissiers.find(x => x.cm === p); etat.preCaissier = ''; if (x) choisir(x); }
   });
   let q = $state(''), saisie = $state(''), message = $state(''), envoi = $state(false), accord = $state(false), motif = $state('');
   const recherche = $derived(q ? frequents.filter(x => (x.c + ' ' + x.cm).toLowerCase().includes(q.toLowerCase())) : []);
@@ -53,13 +54,14 @@
     else if (saisie === '' && t.startsWith('0')) return;
     else if (saisie.length + t.length <= 9) saisie += t;
   };
-  const choisir = (x: Item) => { choix = x; q = ''; saisie = ''; message = ''; accord = false; motif = ''; };
+  const choisir = (x: Item) => { if (!choix) empiler(() => (choix = null)); choix = x; q = ''; saisie = ''; message = ''; accord = false; motif = ''; };
+  const fermerChoix = () => { if (choix) { choix = null; depiler(); } };
 
   async function go() {
     if (!choix || !(montant > 0) || envoi || verif.bloque || verif.accord) return;
     envoi = true;
     message = await payer(choix.c, montant, motif);
-    if (!message) { saisie = ''; choix = null; accord = false; motif = ''; }
+    if (!message) { saisie = ''; fermerChoix(); accord = false; motif = ''; }
     envoi = false;
   }
   const libelle = $derived(!choix ? 'Choisissez un caissier' : !(montant > 0) ? 'Choisissez un montant' : envoi ? 'Envoi…'
@@ -85,7 +87,7 @@
       <small class="discret">Solde site {DA(site.soldes[choix.c] || 0)}{choix.a ? '' : ' · hors dettes'}</small>
       {#if reste(choix) > 0}<small class="dette">Doit déjà {DA(reste(choix))}</small>{/if}
     </div>
-    <button class="btn secondaire" onclick={() => (choix = null)}>Changer</button>
+    <button class="btn secondaire" onclick={fermerChoix}>Changer</button>
   </section>
 
   <div class="montant chiffre" class:vide={!saisie}>{DA(montant)}</div>
