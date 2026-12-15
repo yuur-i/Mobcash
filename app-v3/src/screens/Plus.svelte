@@ -5,6 +5,10 @@
   import { aller } from '../lib/route.svelte';
   import { live, deconnecter, demo } from '../lib/live.svelte';
   import { VERSION } from '../lib/version';
+  import { natif, etatNotif } from '../lib/natif';
+  import { onMount } from 'svelte';
+  let notif = $state<Awaited<ReturnType<typeof etatNotif>>>(null);
+  onMount(async () => { if (natif()) notif = await etatNotif(); });
   const proprio = $derived(etat.role === 'proprietaire');
   const entrees = $derived(proprio
     ? [['rapports', 'Rapports', 'Caissiers les plus performants et commission de chacun'], ['salim', 'Contrôle de Salim', 'Encaissé, espèces en main, remises, validations'], ['journal', 'Journal du jour', 'Tout ce qui s’est passé aujourd’hui'], ['caisse', 'Caisse', 'Trésorerie du mois, USDT, dépenses'], ['import', 'Import et rapprochement', 'Automatique avec AutoMob, ou fichiers CSV du site'], ['reglages', 'Réglages', 'Limites, accès de Salim, tournée'], ['saisie', 'Saisie manuelle', 'Dépôt ou paiement sans le site'], ['tournee', 'Tournée de Salim', 'Arrêts du jour et encaissements']]
@@ -48,6 +52,9 @@
     <button class="btn principal" onclick={() => demo(false)}>Se connecter</button>
   {/if}
 </section>
+{#if notif && etat.role === 'proprietaire'}
+  <p class="ancienne">Notifications Telegram : {notif.running ? 'actives' : 'arrêtées'}{notif.lastError ? ' · ' + notif.lastError : ''}</p>
+{/if}
 <p class="ancienne">Moby · version du {VERSION}</p>
 <a class="ancienne" href="../v2/">Ouvrir l'ancienne app (v2)</a>
 

@@ -1,6 +1,7 @@
 /* Mode réel : connexion Supabase (même compte que la v2), lecture de la table docs, écritures par merge_doc,
    état du site managment.io (app_site_state) et demandes à AutoMob (app_site_request / app_site_result). */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { demarrerNotif, arreterNotif } from './natif';
 import * as C from './core';
 import { etat } from './etat.svelte';
 
@@ -84,6 +85,7 @@ async function apresConnexion(depuisCopie = false) {
   }
   await tirer();
   ecouter();
+  if (etat.role === 'proprietaire') demarrerNotif(sb!);
 }
 
 let ecoute = false;
@@ -102,6 +104,7 @@ async function ecouter() {
 
 export async function deconnecter() {
   oublier();
+  await arreterNotif();
   try { await sb!.auth.signOut(); } catch (e) { /* déjà déconnecté */ }
   location.hash = ''; location.reload();
 }
