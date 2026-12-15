@@ -59,7 +59,10 @@
   <section class="carte bloc">
     <h2>À regarder</h2>
     {#each erreurs as p (p.id)}<button class="alerte rouge" onclick={() => aller('payer')}>Paiement en erreur : {p.caissier} · {DA(p.m)}</button>{/each}
-    {#each bas as e (e.n)}<button class="alerte" onclick={() => ouvrir(e.n)}>Solde bas sur le site : <b>{e.n}</b> · {DA(site.soldes[e.n] || 0)}</button>{/each}
+    {#if bas.length}
+      <div class="alerte groupe"><span>Solde bas sur le site · {bas.length} caissier(s) — touchez pour payer</span>
+        <span class="mini">{#each bas as e (e.n)}<button class="puce" onclick={() => ouvrir(e.n)}>{e.n} · {DA(site.soldes[e.n] || 0)}</button>{/each}</span></div>
+    {/if}
     {#if proprio && !site.connecte}<button class="alerte rouge" onclick={() => aller('site')}>managment.io déconnecté : ouvre AutoMob sur le téléphone</button>{/if}
     {#each lents as p (p.id)}<button class="alerte rouge" onclick={() => aller('payer')}>Paiement pas pris par AutoMob : {p.caissier} · {DA(p.m)}</button>{/each}
     {#if proprio && k.horsLimite}<button class="alerte retard" onclick={() => aller('dettes')}>{k.horsLimite} agent(s) au-dessus de leur limite</button>{/if}
@@ -157,7 +160,12 @@
   .action { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; background: var(--surface); border: 1px solid var(--bord); border-radius: 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
   .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--action-doux); color: var(--action); font-size: 20px; font-weight: 700; }
   .bloc { padding: 14px 16px; margin-bottom: 12px; }
-  .alerte { display: block; width: 100%; text-align: start; background: var(--retard-doux); color: var(--encre); border: 0; border-radius: 12px; padding: 12px; margin-bottom: 8px; font-size: 14px; cursor: pointer; }
+  .alerte { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: start; background: var(--retard-doux); color: var(--encre); border: 0; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; font-size: 14px; font-weight: 500; cursor: pointer; }
+  button.alerte::after { content: '›'; font-size: 20px; line-height: 1; opacity: .6; }
+  button.alerte:active { transform: scale(.985); }
+  .alerte.groupe { display: block; cursor: default; }
+  .mini { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .mini .puce { font-size: 13px; padding: 5px 10px; }
   .alerte.rouge { background: var(--rouge-doux); color: var(--rouge); font-weight: 600; }
   .alerte.retard { background: var(--dette-doux); }
   .rec { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--bord); }

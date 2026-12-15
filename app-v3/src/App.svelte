@@ -34,7 +34,7 @@
 
   appliquer();
   const page = $derived(!route.page || (route.page === 'payer' && !peutPayer()) || (route.page === 'site' && etat.role !== 'proprietaire') ? 'accueil' : route.page);
-  const titres: Record<string, string> = { accueil: 'Moby', site: 'Site managment', payer: 'Payer', dettes: 'Dettes', journal: "Journal du jour", plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse', rapports: 'Rapports', reglages: 'Réglages', import: 'Import et rapprochement', salim: 'Contrôle de ' + (etat.reglages.colName || 'Salim') };
+  const titres: Record<string, string> = { accueil: 'Moby', site: 'Site', payer: 'Payer', dettes: 'Dettes', journal: 'Journal', plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse', rapports: 'Rapports', reglages: 'Réglages', import: 'Import', salim: 'Contrôle de ' + (etat.reglages.colName || 'Salim') };
   // Balayer à gauche ou à droite passe à l'onglet voisin (même ordre que la barre du bas).
   let depart: { x: number; y: number; t: number } | null = null;
   let sens = $state(0);
@@ -106,6 +106,8 @@
     aller(p);
     setTimeout(() => (sens = 0), 350);
   }
+  // Écrans ouverts depuis « Plus » : flèche retour dans l'en-tête.
+  const sousPage = $derived(ongletDe(page, etat.role) === 'plus' && page !== 'plus');
   const minutes = $derived(Math.max(1, Math.round((Date.now() - site.depuis) / 60000)));
 </script>
 
@@ -121,7 +123,10 @@
   </button>
 {/if}
 <header>
-  <h1>{titres[page] || 'Moby'}</h1>
+  <div class="titre">
+    {#if sousPage}<button class="retour-btn" aria-label="Retour" onclick={() => allerOnglet('plus')}>‹</button>{/if}
+    <h1>{titres[page] || 'Moby'}</h1>
+  </div>
   {#if live.mode === 'demo'}
     <button class="puce" onclick={() => (etat.role = etat.role === 'proprietaire' ? 'operateur' : 'proprietaire')} aria-label="Changer de rôle (démo)">
       Vue : {etat.role === 'proprietaire' ? 'adem' : 'Salim'}
@@ -161,7 +166,10 @@
   .bandeau.coupe { background: var(--rouge-doux); color: var(--rouge); }
   .point { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; max-width: 760px; margin: 0 auto; }
-  h1 { font-size: 26px; }
+  h1 { font-size: 26px; line-height: 1.15; }
+  .titre { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .retour-btn { width: 40px; height: 40px; flex: none; margin-left: -8px; border: 0; border-radius: 12px; background: transparent; color: var(--action); font-size: 34px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding-bottom: 4px; }
+  .retour-btn:active { background: var(--action-doux); }
   main { touch-action: pan-y; min-height: 70vh; }
   .tirage { display: flex; align-items: center; justify-content: center; gap: 10px; overflow: hidden; color: var(--encre-2); transition: height .2s; }
   .rond { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--action-doux); border-top-color: var(--action); }

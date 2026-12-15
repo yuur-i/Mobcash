@@ -83,7 +83,7 @@
   .jauge div { height: 100%; background: var(--action); } .jauge div.rouge { background: var(--dette); }
   .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
   .kpi { padding: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .kpi b { font-size: 16px; white-space: nowrap; }
+  .kpi b { font-size: clamp(14px, 3.9vw, 17px); white-space: nowrap; }
   .valider { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
   .petit { min-height: 40px; }
   .caissier { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--bord); }

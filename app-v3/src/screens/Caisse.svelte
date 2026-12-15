@@ -47,9 +47,9 @@
   </section>
   {#if msg}<p class="note-ok" role="status">{msg}</p>{/if}
   <div class="actions">
-    <button class="btn" class:principal={form === 'usdt'} onclick={() => { form = form === 'usdt' ? '' : 'usdt'; msg = ''; }}>＋ Recharge USDT</button>
-    <button class="btn" class:principal={form === 'dep'} onclick={() => { form = form === 'dep' ? '' : 'dep'; msg = ''; }}>＋ Dépense</button>
-    <button class="btn" class:principal={form === 'ctrl'} onclick={() => { form = form === 'ctrl' ? '' : 'ctrl'; msg = ''; soldeReel = site.maitre ? String(Math.round(site.maitre)) : ''; }}>Contrôler</button>
+    <button class="btn" class:principal={form === 'usdt'} onclick={() => { form = form === 'usdt' ? '' : 'usdt'; msg = ''; }}><span class="ic">₮</span>Recharge USDT</button>
+    <button class="btn" class:principal={form === 'dep'} onclick={() => { form = form === 'dep' ? '' : 'dep'; msg = ''; }}><span class="ic">−</span>Dépense</button>
+    <button class="btn" class:principal={form === 'ctrl'} onclick={() => { form = form === 'ctrl' ? '' : 'ctrl'; msg = ''; soldeReel = site.maitre ? String(Math.round(site.maitre)) : ''; }}><span class="ic">✓</span>Contrôler</button>
   </div>
 
   {#if form === 'usdt'}
@@ -106,7 +106,9 @@
   .l:last-child { border-bottom: 0; }
   .total { font-weight: 800; font-size: 18px; }
   .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-  .actions .btn { padding: 0 8px; font-size: 14px; }
+  .actions .btn { flex-direction: column; gap: 4px; min-height: 76px; padding: 10px 6px; font-size: 13px; line-height: 1.2; text-align: center; }
+  .actions .ic { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--action-doux); color: var(--action); font-size: 17px; font-weight: 700; }
+  .actions .btn.principal .ic { background: rgba(255,255,255,.2); color: #fff; }
   .form { display: flex; flex-direction: column; gap: 4px; }
   .form label { font-size: 13px; font-weight: 600; color: var(--encre-2); }
   .champ { width: 100%; min-height: 46px; border-radius: 12px; border: 1px solid var(--bord); background: var(--surface); padding: 0 12px; margin: 4px 0 8px; font-size: 16px; color: var(--encre); }

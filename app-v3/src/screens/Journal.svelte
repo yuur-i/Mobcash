@@ -21,7 +21,7 @@
 </section>
 
 <style>
-  .filtres { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 4px; }
+  .filtres { display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 6px; margin-bottom: 4px; }
   .filtres .puce { min-height: 40px; }
   .bloc { padding: 4px 16px; }
   .site { margin: -6px 0 10px; }
