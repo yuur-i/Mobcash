@@ -29,29 +29,47 @@
   };
 
   /* ---------- Connexion ---------- */
-  window.__mcFillCode = (code) => {
+  // Le site est une appli Vue : après le mot de passe, le champ du code apparaît SUR LA MÊME PAGE
+  // (pas de rechargement). On surveille donc la page en continu au lieu de s'arrêter après le mot de passe.
+  window.__mcFillCode = async (code) => {
     const el = codeInput();
-    if (!el) return say('champ du code introuvable');
-    fill(el, code); setTimeout(() => submit(el), 300); say('code envoyé au site');
+    if (el) { fill(el, code); setTimeout(() => submit(el), 300); say('code envoyé au site'); return; }
+    // Repli : même appel que le formulaire du site (POST /twoauth/), puis ouverture de l'admin.
+    if (!cfg.user || !cfg.pass) return say('champ du code introuvable');
+    try {
+      const r = await fetch('/twoauth/', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ code, login: cfg.user, password: cfg.pass }) });
+      const j = JSON.parse((await r.text()) || '{}');
+      if (j.success) { say('code accepté'); location.href = '/admin/'; } else say('code refusé : ' + (j.message || 'sans message'));
+    } catch (e) { say('envoi du code impossible : ' + e.message); }
   };
+  let pwSent = false, codeAsked = 0;
   function loginStep() {
+    if (/\/admin\//.test(location.pathname) && !document.querySelector('input[type=password]')) return 'admin';
     const pw = [...document.querySelectorAll('input[type=password]')].find(visible);
     if (pw) {
-      if (!cfg.user || !cfg.pass) { say('page de connexion : identifiant non enregistré dans AutoMob'); return true; }
+      if (pwSent) return 'wait';
+      if (!cfg.user || !cfg.pass) { say('page de connexion : identifiant non enregistré dans AutoMob'); return 'wait'; }
       const txt = [...document.querySelectorAll('input')].filter(visible).filter((i) => /^(text|email|tel|)$/.test(i.type));
       const user = txt.filter((i) => i.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING).pop() || txt[0];
       if (user) fill(user, cfg.user);
       fill(pw, cfg.pass);
+      pwSent = true;
       say('identifiant et mot de passe remplis');
       setTimeout(() => { submit(pw); N.event('LOGIN_SENT'); }, 400);
-      return true;
+      return 'wait';
     }
-    if (codeInput() && !/\/admin\//.test(location.pathname)) { N.event('NEED_CODE'); say('le site demande le code Reddy'); return true; }
-    return false;
+    if (codeInput() && !/\/admin\//.test(location.pathname)) {
+      if (Date.now() - codeAsked > 120000) { codeAsked = Date.now(); N.event('NEED_CODE'); say('le site demande le code Reddy'); }
+      return 'wait';
+    }
+    return /signin/.test(location.pathname) ? 'wait' : 'none';
   }
-  // Les pages de connexion sont parfois construites après le chargement : on regarde pendant 10 s.
-  let tries = 0;
-  const lt = setInterval(() => { if (loginStep() || ++tries > 10) { clearInterval(lt); if (tries > 10) startPayer(); } }, 1000);
+  let ticks = 0, started = false;
+  const lt = setInterval(() => {
+    const st = loginStep(); ticks++;
+    if (st === 'admin' || (st === 'none' && ticks > 10)) { clearInterval(lt); if (!started) { started = true; startPayer(); } }
+    else if (ticks > 600) clearInterval(lt); // 10 min sur la page de connexion : on arrête de surveiller
+  }, 1000);
 
   /* ---------- Payeur ---------- */
   function startPayer() {
