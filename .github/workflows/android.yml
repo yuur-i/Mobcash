@@ -25,6 +25,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # Cache Gradle : évite de retélécharger tout Maven Central à chaque build (erreurs 429 Too Many Requests).
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('app-android/package-lock.json') }}
+          restore-keys: gradle-${{ runner.os }}-
       - run: npm ci
       - run: npx cap add android
       - run: node scripts/permissions.js

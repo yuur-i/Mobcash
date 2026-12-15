@@ -11,8 +11,22 @@ const PAY_TXT = { pending: 'en attente du PC', paying: 'paiement en cours', paid
 const PAY_ERR = {
   introuvable: 'Dépôt introuvable.', annule: 'Ce dépôt est annulé.', sans_caissier: 'Ce dépôt n’a pas de caissier : impossible de savoir qui payer.',
   caissier_inconnu: 'Ce caissier n’existe pas sur le site (ou porte un autre nom).',
-  montant: 'Montant invalide.', plafond: 'Montant au-dessus du plafond autorisé pour un paiement sur le site.'
+  montant: 'Montant invalide.', plafond: 'Montant au-dessus du plafond autorisé pour un paiement sur le site.',
+  solde: 'Le caissier n’a pas autant sur son pré-paiement (dernier solde copié).', en_cours: 'Un retrait est déjà en cours pour ce caissier.'
 };
+
+/* Retrait du pré-paiement d'un caissier : l'argent revient sur le compte master (fait par AutoMob sur le téléphone). */
+function withdrawEpos(e, raw, back) {
+  const m = da(raw);
+  if (!(m > 0)) return toast('Tapez le montant à retirer.');
+  if (m > e.balance) return toast('Le caissier n’a que ' + fmt(e.balance) + ' sur le site.');
+  ask('Retirer ' + fmt(m) + ' du pré-paiement de ' + e.name + ' ? L’argent revient sur le compte master. Ce retrait n’est pas compté dans les dettes Mobcash.', 'Retirer', async () => {
+    let r; try { r = await X.sb.rpc('app_site_withdraw', { p_epos: e.id, p_amount: m }); } catch (er) { r = { error: er }; }
+    if (r.error) return toast('Demande refusée.');
+    toast(PAY_ERR[r.data] || 'Envoyé à AutoMob : retrait dans les 15 secondes si le téléphone est connecté au site.');
+    setTimeout(sheetSite, 1500);
+  }, back);
+}
 
 let day = 'jour', last = null;
 
@@ -126,7 +140,8 @@ function render(iso) {
         h('div', { class: 'g' }, h('b', null, e.name),
           h('small', null, 'Solde ' + num(e.balance) + ' · ' + (mc ? mc.a.n : 'pas relié à Mobcash')
             + (lastPay ? ' · dernier : ' + num(lastPay.amount) + ' ' + PAY_TXT[lastPay.status] : ''))),
-        box, h('button', { class: 'btn s p', onclick: () => payEpos(e, box.value, back) }, 'Payer'));
+        box, h('button', { class: 'btn s p', onclick: () => payEpos(e, box.value, back) }, 'Payer'),
+        e.balance > 0 ? h('button', { class: 'btn s', onclick: () => withdrawEpos(e, box.value, back) }, 'Retirer') : null);
     })) : h('p', { class: 'empty' }, 'Pas encore de données.')),
     h('p', { class: 'hint' }, 'Données copiées du site par le programme installé dans Chrome sur votre PC. Un « Re-payer » ne se fait qu’après avoir vérifié le « Deposit history » du site.'));
 }
