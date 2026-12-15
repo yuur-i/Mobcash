@@ -33,7 +33,8 @@
   const changerTaux = async (nom: string, t: number) => { tauxMsg = await ecrireTaux(nom, t); };
 
   const reel = $derived(live.mode === 'pret');
-  $effect(() => { if (reel && etat.role === 'proprietaire') lireProfitPeriode(p[2], p[3]); });
+  // Petite attente pour les dates choisies à la main (pas une lecture par chiffre tapé).
+  $effect(() => { const [, , de, a] = p; if (!(reel && etat.role === 'proprietaire')) return; const t = setTimeout(() => lireProfitPeriode(de, a), periode === 'perso' ? 700 : 0); return () => clearTimeout(t); });
 
   // En démo, les chiffres d'exemple (30 jours) sont ramenés à la période.
   const facteur = $derived(site.profitReel ? 1 : Math.max(1, Math.round((p[3] - p[2]) / J)) / 30);

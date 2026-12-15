@@ -4,6 +4,7 @@
   import { route, aller } from '../lib/route.svelte';
   import { live, ecrire } from '../lib/live.svelte';
   import { eposDe } from '../lib/site.svelte';
+  import { peutEncaisser } from '../lib/ramassage';
   import LigneOp from '../components/LigneOp.svelte';
   const k = $derived(calcul());
   let q = $state('');
@@ -16,7 +17,7 @@
     etat.valides = new Set(etat.valides);
     if (live.mode === 'pret') for (const j in par) await ecrire('ver', j, { o: par[j] });
   }
-  const payerCaissier = (c: string) => { etat.preCaissier = eposDe(c) || c; aller('payer'); };
+  const payerCaissier = (c: string, mode: '' | 'encaisser' = '') => { etat.preCaissier = eposDe(c) || c; etat.preMode = mode; aller('payer'); };
   const statut = (a: any) => a.off ? ['désactivé', ''] : a.c.over ? [Math.round(a.c.pct * 100) + ' % de la limite', 'dette'] : a.c.late ? ['retard ' + a.c.since + ' j', 'retard'] : a.c.debt > 0 ? ['en cours', 'recu'] : ['en règle', 'recu'];
 </script>
 
@@ -34,7 +35,9 @@
     <h2>Reste par caissier</h2>
     {#each Object.entries(a.c.byCash) as [c, m]}
       <div class="caissier"><span class="g">{c}</span><b class="chiffre" class:dette={Number(m) > 0} class:recu={Number(m) < 0}>{DA(Number(m))}</b>
-        {#if etat.permPay && eposDe(c)}<button class="btn secondaire petit" onclick={() => payerCaissier(c)}>Payer</button>{/if}</div>
+        {#if etat.permPay && eposDe(c)}
+          {#if Number(m) > 0 && peutEncaisser()}<button class="btn secondaire petit" onclick={() => payerCaissier(c, 'encaisser')}>Encaisser</button>{/if}
+          <button class="btn secondaire petit" onclick={() => payerCaissier(c)}>Payer</button>{/if}</div>
     {:else}<p class="discret">Rien à répartir.</p>{/each}
   </section>
   <section class="carte bloc">

@@ -50,9 +50,15 @@
 
 <div class="actions">
   {#if peutPayer()}<button class="action" onclick={() => aller('payer')}><span class="ic">＋</span>Payer</button>{/if}
-  <button class="action" onclick={() => aller('site')}><span class="ic">▦</span>Caissiers</button>
-  <button class="action" onclick={() => { etat.ficheEpos = ''; aller('site/historique'); }}><span class="ic">↺</span>Historique</button>
-  {#if proprio}<button class="action" onclick={() => aller('rapports')}><span class="ic">%</span>Rapports</button>{/if}
+  {#if proprio}
+    <button class="action" onclick={() => aller('site')}><span class="ic">▦</span>Caissiers</button>
+    <button class="action" onclick={() => { etat.ficheEpos = ''; aller('site/historique'); }}><span class="ic">↺</span>Historique</button>
+    <button class="action" onclick={() => aller('rapports')}><span class="ic">%</span>Rapports</button>
+  {:else}
+    <button class="action" onclick={() => aller('tournee')}><span class="ic">⌖</span>Tournée</button>
+    <button class="action" onclick={() => aller('dettes')}><span class="ic">≡</span>Dettes</button>
+    <button class="action" onclick={() => aller('saisie')}><span class="ic">✎</span>Saisie</button>
+  {/if}
 </div>
 
 {#if erreurs.length || bas.length || k.retards || (proprio && (k.horsLimite || k.aValider.length || !site.connecte || lents.length))}
