@@ -101,9 +101,9 @@ public class AutoActivity extends Activity {
         LinearLayout pc = card();
         pc.addView(section("Autorisations"));
         permNotif = permRow(pc, "Lire les notifications", "pour le code Reddy",
-                v -> startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
+                v -> openNotifAccess());
         permAcc = permRow(pc, "Accessibilité", "ouvrir Reddy et revenir",
-                v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+                v -> openAccessibility());
         permBat = permRow(pc, "Batterie sans limite", "pour ne pas être coupé",
                 v -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
         TextView restr = flatButton("Android 13+ : autoriser les paramètres restreints", v ->
@@ -245,5 +245,52 @@ public class AutoActivity extends Activity {
         r.setOnClickListener(l);
         parent.addView(r);
         return badge;
+    }
+
+    /** Ouvre directement l'interrupteur AutoMob dans Accessibilité (sinon la liste, avec AutoMob surligné). */
+    void openAccessibility() {
+        ComponentName cn = new ComponentName(this, MobcashAccessibility.class);
+        if (restrictedHint(this::openAccessibility)) return;
+        android.widget.Toast.makeText(this, "Touchez « AutoMob », puis activez l'interrupteur.", android.widget.Toast.LENGTH_LONG).show();
+        if (Build.VERSION.SDK_INT >= 31 && tryStart(new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                .putExtra(Intent.EXTRA_COMPONENT_NAME, cn.flattenToString()))) return;
+        Bundle args = new Bundle();
+        args.putString(":settings:fragment_args_key", cn.flattenToString());
+        Intent list = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .putExtra(":settings:fragment_args_key", cn.flattenToString())
+                .putExtra(":settings:show_fragment_args", args);
+        if (!tryStart(list)) tryStart(new Intent(Settings.ACTION_SETTINGS));
+    }
+
+    /** Ouvre directement l'accès aux notifications d'AutoMob (sinon la liste). */
+    void openNotifAccess() {
+        ComponentName cn = new ComponentName(this, OtpListener.class);
+        if (restrictedHint(this::openNotifAccess)) return;
+        if (Build.VERSION.SDK_INT >= 30 && tryStart(new Intent("android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS")
+                .putExtra("android.provider.extra.NOTIFICATION_LISTENER_COMPONENT_NAME", cn.flattenToString()))) return;
+        if (!tryStart(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))) tryStart(new Intent(Settings.ACTION_SETTINGS));
+    }
+
+    /** Android 13+ : une appli installée hors Play Store doit d'abord « autoriser les paramètres restreints ».
+        Au premier appui, on explique et on ouvre la fiche de l'appli ; au suivant, on va à l'autorisation. */
+    boolean restrictedHint(Runnable next) {
+        if (Build.VERSION.SDK_INT < 33 || Store.b(this, "restrictedDone")) return false;
+        Store.put(this, "restrictedDone", true);
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Étape 1 : paramètres restreints")
+            .setMessage("Android bloque cette autorisation pour les applis installées hors Play Store.\n\n"
+                + "1. Sur la fiche d'AutoMob qui va s'ouvrir, touchez ⋮ (en haut à droite).\n"
+                + "2. Choisissez « Autoriser les paramètres restreints » et confirmez.\n"
+                + "3. Revenez ici et touchez de nouveau « Activer ».\n\n"
+                + "Si le menu ⋮ n'a pas cette option, essayez d'abord d'activer l'autorisation une fois (elle sera grisée), puis revenez sur la fiche.")
+            .setPositiveButton("Ouvrir la fiche", (d, w) -> tryStart(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
+            .setNegativeButton("Déjà fait", (d, w) -> next.run())
+            .show();
+        return true;
+    }
+
+    boolean tryStart(Intent i) {
+        try { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); return true; }
+        catch (Exception e) { return false; }
     }
 }
