@@ -147,7 +147,7 @@
     <p class="note discret">Choisissez un ou plusieurs exports CSV de managment.io : « Deposit history » (rapprochement ci-dessus) ou « Profit report » (commissions). Importer deux fois le même fichier ne crée aucun doublon.</p>
     <label class="btn secondaire plein fichier">Choisir des fichiers CSV<input type="file" accept=".csv,text/csv" multiple onchange={fichiers} /></label>
     {#each erreurs as e}<p class="note rouge">{e}</p>{/each}
-    <button class="btn plein" disabled={lecture} onclick={profitAutoMob}>{lecture ? 'Lecture par AutoMob…' : 'Commissions du mois dernier, sans fichier (AutoMob)'}</button>
+    <button class="btn secondaire plein" disabled={lecture} onclick={profitAutoMob}>{lecture ? 'Lecture par AutoMob…' : 'Commissions du mois dernier par AutoMob'}</button>
   </section>
 
   {#if profit}
@@ -168,7 +168,7 @@
   .bloc { padding: 14px 16px; margin-bottom: 12px; }
   .tete { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 8px; }
   .g { flex: 1; display: flex; flex-direction: column; min-width: 0; gap: 2px; } small { font-size: 13px; }
-  .filtres { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin: 6px 0; }
+  .filtres { display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 6px; margin: 6px 0; }
   .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 10px; }
   .kpi { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; } .kpi small { font-size: 12px; color: var(--encre-2); } .kpi b { font-size: 20px; }
   .rang { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--bord); }

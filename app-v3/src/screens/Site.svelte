@@ -150,7 +150,7 @@
       <p class="note discret">{site.profitReel ? 'Rapport « Profit report » du site, lu par AutoMob.' : 'Données d’exemple.'} Commission du caissier : 5 % des dépôts + 2 % des retraits. Ma part : 10 à 20 % selon le caissier.</p>
     </section>
   {:else}
-    <input class="recherche" type="search" placeholder="Chercher un caissier, un numéro EPOS, une ville, un login" bind:value={q} />
+    <input class="recherche" type="search" placeholder="Caissier, n° EPOS, ville ou login" bind:value={q} />
     <div class="filtres">{#each FILTRES as [v, t]}<button class="puce" aria-pressed={etatF === v} onclick={() => (etatF = v)}>{t}</button>{/each}</div>
     {#if etatF === 'suppr'}
       <section class="carte">
@@ -180,7 +180,7 @@
   .segments { display: flex; background: var(--surface); border: 1px solid var(--bord); border-radius: 14px; padding: 4px; margin-bottom: 12px; }
   .segments button { flex: 1; min-height: 42px; border: 0; background: none; border-radius: 10px; font-weight: 600; color: var(--encre-2); cursor: pointer; }
   .segments button[aria-selected='true'] { background: var(--action); color: var(--action-txt); }
-  .filtres { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; }
+  .filtres { display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 6px; margin-bottom: 6px; }
   .filtres .puce { min-height: 40px; }
   .barre-tri { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
   .barre-tri select { min-height: 36px; border-radius: 10px; border: 1px solid var(--bord); background: var(--surface); padding: 0 8px; }

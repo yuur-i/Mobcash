@@ -112,7 +112,8 @@
   .pave .btn { min-height: 58px; font-size: 22px; }
   .pave .efface { font-size: 16px; }
   .pave .large { grid-column: span 2; }
-  .suggestions { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 4px; }
+  .suggestions { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .suggestions .puce { justify-content: center; }
   .suggestions .puce { white-space: nowrap; }
   .reste { border-color: var(--dette); color: var(--dette); font-weight: 700; }
   .valider { width: 100%; margin-top: 10px; min-height: 56px; font-size: 18px; }

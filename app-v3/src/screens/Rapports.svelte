@@ -139,10 +139,11 @@
   .dates label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--encre-2); }
   .dates input, .filtre-l input, .filtre-l select { min-height: 42px; border-radius: 12px; border: 1px solid var(--bord); background: var(--surface); color: var(--encre); padding: 0 10px; font: inherit; }
   .filtre-l { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
-  .filtre-l input { flex: 1 1 150px; min-width: 0; }
+  .filtre-l input { flex: 1 1 100%; min-width: 0; }
+  .filtre-l select { flex: 1; min-width: 0; }
   .taux { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; }
   .taux select { min-height: 32px; border-radius: 10px; border: 1px solid var(--bord); background: var(--surface); color: var(--encre); padding: 0 8px; font-weight: 600; }
-  .filtres { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 4px; }
+  .filtres { display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 6px; margin-bottom: 4px; }
   .total { padding: 16px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 2px; }
   .total small, .trois small { font-size: 12px; color: var(--encre-2); }
   .gros { font-size: 28px; font-weight: 800; }
