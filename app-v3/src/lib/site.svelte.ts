@@ -13,7 +13,7 @@ export const site = $state({
   depuis: Date.now() - 12 * 60000,
   maitre: 1240000,
   soldes: { 'Nadir06': 18500, 'Lina Bet': 7200, 'Akli1': 40100, 'Sofi06': 2300, 'Kseur Point': 15800, 'Dihia1': 9100, 'Massi': 0, 'Boutique Centre': 5600 } as Record<string, number>,
-  // Caissiers du site sans agent Mobcash (paiement « site seulement »).
+  // Caissiers du site sans agent Moby (paiement « site seulement »).
   seuls: ['Boutique Centre'],
   paiements: [] as PaiementSite[]
 });
@@ -32,7 +32,7 @@ function executer(p: PaiementSite) {
   }, 2600);
 }
 
-/** Paye sur le site et compte le dépôt dans Mobcash (un seul geste). Renvoie un message d'erreur ou ''. */
+/** Paye sur le site et compte le dépôt dans Moby (un seul geste). Renvoie un message d'erreur ou ''. */
 export function payer(caissier: string, agent: string | null, m: number): string {
   if (!(m > 0)) return 'Montant vide.';
   if (m > PLAFOND) return 'Plafond de 500 000 DA par paiement dépassé.';

@@ -21,7 +21,7 @@
   const minutes = $derived(Math.max(1, Math.round((Date.now() - site.depuis) / 60000)));
 </script>
 
-<div class="maquette">Maquette v3 · données d'exemple, rien n'est envoyé</div>
+<div class="maquette">Moby (maquette) · données d'exemple, rien n'est envoyé</div>
 {#if peutPayer()}
   <button class="bandeau" class:coupe={!site.connecte} onclick={() => etat.role === 'proprietaire' && aller('plus')}>
     <span class="point"></span>
@@ -29,7 +29,7 @@
   </button>
 {/if}
 <header>
-  <h1>{titres[page] || 'Mobcash'}</h1>
+  <h1>{titres[page] || 'Moby'}</h1>
   <button class="puce" onclick={() => (etat.role = etat.role === 'proprietaire' ? 'operateur' : 'proprietaire')} aria-label="Changer de rôle (maquette)">
     Vue : {etat.role === 'proprietaire' ? 'adem' : 'Salim'}
   </button>
