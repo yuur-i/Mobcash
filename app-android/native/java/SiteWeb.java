@@ -14,7 +14,7 @@ import android.webkit.WebViewClient;
 import java.io.InputStream;
 import org.json.JSONObject;
 
-/** WebView de managment.io avec le script Mobcash Auto (connexion + payeur). */
+/** WebView de managment.io avec le script AutoMob (connexion + payeur). */
 public class SiteWeb {
     public static final String HOME = "https://managment.io/en/admin/cashbox/imperiumbetstruct";
     static final String SB_URL = "https://uaqevoulcbiphgdmwyev.supabase.co";

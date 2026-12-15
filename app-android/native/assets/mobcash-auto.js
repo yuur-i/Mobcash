@@ -1,4 +1,4 @@
-/* Mobcash Auto : injecté par l'app Android dans chaque page de managment.io.
+/* AutoMob : injecté par l'app Android dans chaque page de managment.io.
    1) Page de connexion : remplit identifiant + mot de passe, puis le code Reddy fourni par l'app.
    2) Connecté : payeur (même logique que le script Tampermonkey v2.0 du PC). */
 (function () {
@@ -37,7 +37,7 @@
   function loginStep() {
     const pw = [...document.querySelectorAll('input[type=password]')].find(visible);
     if (pw) {
-      if (!cfg.user || !cfg.pass) { say('page de connexion : identifiant non enregistré dans Mobcash Auto'); return true; }
+      if (!cfg.user || !cfg.pass) { say('page de connexion : identifiant non enregistré dans AutoMob'); return true; }
       const txt = [...document.querySelectorAll('input')].filter(visible).filter((i) => /^(text|email|tel|)$/.test(i.type));
       const user = txt.filter((i) => i.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING).pop() || txt[0];
       if (user) fill(user, cfg.user);
@@ -56,7 +56,7 @@
   /* ---------- Payeur ---------- */
   function startPayer() {
     if (!cfg.payer) { say('connecté au site'); return; }
-    if (!cfg.key) { say('clé payeur manquante dans Mobcash Auto'); return; }
+    if (!cfg.key) { say('clé payeur manquante dans AutoMob'); return; }
     const SB_URL = cfg.sbUrl, SB_ANON = cfg.sbAnon, SITE_KEY = cfg.key;
     const SUPERAGENT = 133463, MASTER = 173147, EVERY_MS = 15000;
     const rpc = async (fn, args) => {

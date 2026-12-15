@@ -84,7 +84,7 @@ public class MobcashAccessibility extends AccessibilityService {
         for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), sb, depth + 1);
     }
 
-    /** Revient dans l'écran Mobcash Auto. */
+    /** Revient dans l'écran AutoMob. */
     void backToMobcash() {
         Intent i = new Intent(this, AutoActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
