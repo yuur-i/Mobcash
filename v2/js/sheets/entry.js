@@ -30,7 +30,7 @@ export function sheetOp(kind, agentId, cash, opts) {
   const t0 = localISO(Date.now());
   const st = { kind: kind || 'dep', a: agentId || act[0].id, c: cash || '', force: false, amt: '', neg: false, more: !!opts.col, t: t0, note: '', col: opts.col || '', pr: { pm: 'cash', ref: '', file: null }, site: canPay() };
   readSite().then(() => { if (box.isConnected) prev(); });
-  const kinds = owner() ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['w', 'Retrait payé'], ['d', 'Je lui dois'], ['o', 'Payé à l’agent'], ['r', 'Correction']] : opCol ? [['dep', 'Dépôt'], ['p', 'Paiement reçu']] : [['dep', 'Dépôt']];
+  const kinds = owner() ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['r', 'Correction']] : opCol ? [['dep', 'Dépôt'], ['p', 'Paiement reçu']] : [['dep', 'Dépôt']];
   const box = h('div', { class: 'form' });
   const sign = k => k === 'dep' || k === 'r' || k === 'o' ? 1 : -1;
 

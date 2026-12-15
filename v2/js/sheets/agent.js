@@ -56,8 +56,6 @@ export function sheetAgent(id, refresh) {
     h('div', { class: 'acts grid' },
       h('button', { class: 'btn p', onclick: () => sheetOp('dep', id) }, 'Dépôt'),
       owner() || canTour() ? h('button', { class: 'btn p', onclick: () => sheetOp('p', id) }, 'Paiement reçu') : null,
-      owner() && c.debt < 0 ? h('button', { class: 'btn', onclick: () => sheetOp('o', id) }, 'Payer l’agent') : null,
-      owner() && c.debt >= 0 ? h('button', { class: 'btn', onclick: () => sheetOp('d', id) }, 'Je lui dois') : null,
       can('rel') ? h('button', { class: 'btn', onclick: () => sheetStatement(id) }, 'Relevé') : null,
       owner() && X.cloud ? h('button', { class: 'btn', onclick: () => allLinks(id) }, 'Liens de relevé') : null,
       owner() ? h('button', { class: 'btn', onclick: () => sheetAgentEdit(id) }, 'Modifier') : null),
