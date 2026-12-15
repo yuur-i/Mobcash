@@ -65,6 +65,13 @@ public class PayerService extends Service {
     }
     void notifyText(String t) { getSystemService(NotificationManager.class).notify(1, note(t)); }
 
+    /** Met la page du payeur en pause (WebView.onPause) pendant que le site est affiché à l'écran. */
+    public static void pause(boolean p) {
+        PayerService s = self;
+        if (s == null || s.site == null) return;
+        s.h.post(() -> { if (p) { s.site.web.onPause(); Store.status("payeur en pause (site affiché)"); } else { s.site.web.onResume(); Store.status("payeur actif"); } });
+    }
+
     /** Code tapé à la main dans l'écran Mobcash Auto. */
     static volatile PayerService self;
     public static void manualCode(String code) {
