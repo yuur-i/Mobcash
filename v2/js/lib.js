@@ -96,6 +96,8 @@ export const cardAct = (title, link, fn, ...k) => h('section', { class: 'card' }
 export const kpi = (l, v, cls, fn) => h(fn ? 'button' : 'div', { class: 'kpi' + (fn ? ' tap' : ''), onclick: fn }, h('small', null, l), h('b', { class: cls }, v));
 export const F = (label, input) => h('label', { class: 'f' }, label, input);
 export const inp = (id, v, extra) => h('input', Object.assign({ id: id, value: v == null ? '' : v, autocomplete: 'off' }, extra || {}));
+/* Montant saisi dans un formulaire : en DA uniquement (plus de « m »). Espaces et points ignorés. */
+export const da = s => { const t = String(s == null ? '' : s).replace(/[\s.  ]/g, '').replace(/(da|dzd)$/i, ''); return /^\d+$/.test(t) ? Number(t) : NaN; };
 export const val = id => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
 export const chk = (id, label, checked, onchange) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', id: id, checked: !!checked, onchange: onchange }), label);
 export const chipRow = (opts, cur, onpick, scroll) => h('div', { class: 'chips' + (scroll ? ' scroll' : '') }, opts.map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(cur === k), onclick: () => onpick(k) }, l)));

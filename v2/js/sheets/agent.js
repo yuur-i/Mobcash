@@ -1,5 +1,5 @@
 /* Fiche agent : situation, caissiers, relevé, modification. */
-import { C, $, h, setKids, num, fmt, fD, fDT, uid, range, inR, sum, DAY, JOURS, KIND, MAIN, GEN, nk, card, F, inp, val, icon, chipRow } from '../lib.js';
+import { C, $, h, setKids, num, fmt, fD, fDT, uid, range, inR, sum, DAY, JOURS, KIND, MAIN, GEN, nk, card, F, inp, val, icon, chipRow, da } from '../lib.js';
 import { S, X, owner, can, verified, findA, state, mainName, cName, cLim, cOver, cOverList, canTour, colName } from '../state.js';
 import { sheet, close, ask, toast, copy, saveFile } from '../ui.js';
 import { write, merge, put, after, done, mergeDays } from '../store.js';
@@ -144,16 +144,16 @@ export function sheetAgentEdit(id) {
     id && !a.off ? F('Rattacher comme caissier d’un autre agent', sel('aTo', '', [['', 'Non, garder séparé']].concat(S.A.filter(x => !x.off && x.id !== id).map(x => [x.id, x.n])))) : null,
     h('button', { class: 'btn p', onclick: () => {
       const n = val('aN'); if (!n) return toast('Indiquez le nom de l’agent.');
-      const lim = C.parseAmt(val('aLim') || '0').v;
+      const lim = da(val('aLim') || '0');
       const doc = Object.assign({}, a, { n: n, city: val('aCity'), tel: val('aTel'), adr: val('aAdr'), geo: val('aGeo'), cash: val('aCash').split(',').map(s => s.trim()).filter(Boolean),
         lim: isFinite(lim) ? lim : 0, days: +val('aDays') || 3, jour: val('aJour'), ovr: +val('aOvr') ? 1 : 0,
         rd: +val('aRd') || 0, rw: +val('aRw') || 0, mine: +val('aMine') || 0, mode: val('aMode') });
       if (val('aHis') !== '') doc.his = +val('aHis'); else delete doc.his;
-      const obj = C.parseAmt(val('aObj') || '0').v, bonus = C.parseAmt(val('aBonus') || '0').v;
+      const obj = da(val('aObj') || '0'), bonus = da(val('aBonus') || '0');
       if (obj > 0) doc.obj = obj; else delete doc.obj; if (bonus > 0) doc.bonus = bonus; else delete doc.bonus;
       doc.nm = +val('aNm') ? 1 : 0; doc.mn = doc.nm || val('aMn') === MAIN ? '' : val('aMn');
       if (id) doc.off = +val('aOff') ? 1 : 0;
-      const oRaw0 = val('aOpen').trim(), oNeg = /^[-−]/.test(oRaw0), oRaw = oRaw0.replace(/^[-−]\s*/, ''), o = (oNeg ? -1 : 1) * C.parseAmt(oRaw || '0').v;
+      const oRaw0 = val('aOpen').trim(), oNeg = /^[-−]/.test(oRaw0), oRaw = oRaw0.replace(/^[-−]\s*/, ''), o = (oNeg ? -1 : 1) * da(oRaw || '0');
       if (id ? oRaw !== '' && isFinite(o) : o > 0) { doc.open = o; doc.openT = Date.now(); }
       delete doc.id; delete doc.c;
       const nid = id || uid();
@@ -234,7 +234,7 @@ export function sheetCashier(id, name) {
   S.sheetAgent = null; const a = findA(id); if (!a) return close();
   const back = () => sheetAgent(id), n = S.D.filter(d => !d.x && d.a === id && d.c === name).length, others = S.A.filter(x => !x.off && x.id !== id);
   const setLim = all => {
-    const raw = val('cLim'), v = raw === '' ? 0 : C.parseAmt(raw).v; if (!isFinite(v) || v < 0) return toast('Montant invalide.');
+    const raw = val('cLim'), v = raw === '' ? 0 : da(raw); if (!isFinite(v) || v < 0) return toast('Montant invalide.');
     const doc = Object.assign({}, S.agents[id]); doc.cl = Object.assign({}, doc.cl); (all ? (a.cash || []) : [name]).forEach(k => { if (v) doc.cl[k] = v; else delete doc.cl[k]; });
     put('agents', id, doc, v ? 'Limite fixée à ' + fmt(v) + (all ? ' pour tous les caissiers de ' + a.n : ' pour ' + name) : 'Limite retirée'); back();
   };
@@ -245,12 +245,12 @@ export function sheetCashier(id, name) {
         if ((a.cash || []).some(x => x !== name && nk(x) === nk(nn))) return toast('Ce caissier existe déjà chez ' + a.n + '.'); renameCash(id, name, nn); back();
       } }, 'Enregistrer le nom'),
       h('h3', null, 'Limite de crédit'),
-      F('Limite de ce caissier' + (cLim(a, name) ? '' : ' (aucune pour l’instant)'), inp('cLim', cLim(a, name) || '', { inputmode: 'text', placeholder: 'ex. 20m ou 200000 · 0 = sans limite' })),
+      F('Limite de ce caissier' + (cLim(a, name) ? '' : ' (aucune pour l’instant)'), inp('cLim', cLim(a, name) || '', { inputmode: 'text', placeholder: 'ex. 200000 · 0 = sans limite' })),
       h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: () => setLim(false) }, 'Enregistrer sa limite'), (a.cash || []).length > 1 ? h('button', { class: 'btn', onclick: () => setLim(true) }, 'Appliquer à tous les caissiers de ' + a.n) : null),
       h('h3', null, 'Solde de départ'),
-      F('Reste réel de ce caissier aujourd’hui (actuellement ' + num(a.c.byCash[name] || 0) + ')', inp('cOpen', '', { inputmode: 'text', placeholder: 'ex. 9m ou 90000' })),
+      F('Reste réel de ce caissier aujourd’hui (actuellement ' + num(a.c.byCash[name] || 0) + ')', inp('cOpen', '', { inputmode: 'text', placeholder: 'ex. 90000' })),
       h('button', { class: 'btn', onclick: () => {
-        const raw = val('cOpen'); if (raw === '') return toast('Indiquez le montant.'); const v = C.parseAmt(raw).v; if (!isFinite(v) || v < 0) return toast('Montant invalide.');
+        const raw = val('cOpen'); if (raw === '') return toast('Indiquez le montant.'); const v = da(raw); if (!isFinite(v) || v < 0) return toast('Montant invalide.');
         const diff = v - (a.c.byCash[name] || 0); if (!diff) { toast('Le reste est déjà à ce montant.'); return back(); }
         const now = Date.now(); merge('pay', C.dayKey(now), { o: { [uid()]: { k: 'r', a: id, c: name, m: diff, t: now, n: 'Solde de départ de ' + name + ' fixé à ' + num(v) } } }, 'Solde de ' + name + ' fixé à ' + fmt(v)); back();
       } }, 'Fixer son solde de départ'),

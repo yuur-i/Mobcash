@@ -25,12 +25,21 @@ export function sheetOp(kind, agentId, cash, opts) {
   function press(k) {
     if (k === 'del') st.amt = st.amt.slice(0, -1);
     else if (k === '±') st.neg = !st.neg;
-    else if (/m$/.test(st.amt)) return;
-    else if (k === 'm') { if (/\d$/.test(st.amt)) st.amt += 'm'; }
-    else if (k === '000') { if (/^\d+$/.test(st.amt) && st.amt.length < 10) st.amt += '000'; }
-    else if (k === ',') { if (/^\d+$/.test(st.amt)) st.amt += ','; }
-    else if (st.amt.length < 12) st.amt += k;
+    else if (k === '000' || k === '00') { if (/^[1-9]\d*$/.test(st.amt) && st.amt.length + k.length <= 10) st.amt += k; }
+    else if (st.amt.length < 10 && !(k === '0' && st.amt === '')) st.amt += k;
     prev();
+  }
+  /* Montants suggérés : reste dû (paiement), montants habituels de cet agent / caissier, puis montants ronds. */
+  function suggestions(a) {
+    const out = [], add = v => { v = Math.round(v); if (v > 0 && !out.includes(v) && out.length < 6) out.push(v); };
+    if (st.kind === 'p' && a.c.debt > 0) add(st.c ? (a.c.byCash[st.c] || 0) : a.c.debt);
+    const src = st.kind === 'dep' ? S.D.filter(d => d.a === a.id && !d.x && (!st.c || d.c === st.c))
+      : S.P.filter(d => d.a === a.id && !d.x && (d.k || 'p') === st.kind);
+    const freq = {};
+    src.sort((x, y) => y.t - x.t).slice(0, 40).forEach(d => { const m = Math.abs(d.m); if (m > 0) freq[m] = (freq[m] || 0) + 1; });
+    Object.keys(freq).map(Number).sort((x, y) => freq[y] - freq[x] || y - x).slice(0, 3).forEach(add);
+    [50000, 100000, 200000, 300000, 500000, 1000000].forEach(add);
+    return out;
   }
   function draw() {
     const a = findA(st.a) || act[0];
@@ -40,8 +49,9 @@ export function sheetOp(kind, agentId, cash, opts) {
       F('Agent', h('select', { id: 'oAg', onchange: e => { st.a = e.target.value; st.c = ''; draw(); } }, act.map(x => h('option', { value: x.id, selected: x.id === a.id }, x.n + (can('det') ? (x.c.debt < 0 ? ' — ' : ' — reste ') + bal(x.c.debt) : ''))))),
       WITH_CASH.includes(st.kind) && a.cash && a.cash.length ? chipRow((st.kind === 'dep' && noMain(a) ? [] : ['']).concat(a.cash).map(n => [n, n || (st.kind === 'dep' ? mainName(a) : 'Tout l’agent')]), st.c, n => { st.c = n; draw(); }, true) : null,
       h('div', { class: 'disp' }, h('small', { id: 'oHead' }), h('b', { id: 'oDisp' }), h('p', { class: 'hint', id: 'oPrev' })),
-      h('div', { class: 'pad' }, key('7'), key('8'), key('9'), key('←', 'del', '', 'Effacer'), key('4'), key('5'), key('6'), key('m', 'm', 'km', 'm : millions de centimes'), key('1'), key('2'), key('3'), key('000'),
-        st.kind === 'r' ? key('±', '±', '', 'Changer le signe') : key(',', ',', '', 'Virgule'), key('0'), h('button', { class: 'key ok', id: 'oSave', onclick: save }, 'VALIDER')),
+      h('div', { class: 'chips scroll' }, suggestions(a).map(v => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(st.amt === String(v)), onclick: () => { st.amt = String(v); draw(); } }, num(v)))),
+      h('div', { class: 'pad' }, key('7'), key('8'), key('9'), key('←', 'del', '', 'Effacer'), key('4'), key('5'), key('6'), key('00'), key('1'), key('2'), key('3'), key('000'),
+        st.kind === 'r' ? key('±', '±', '', 'Changer le signe') : h('span'), key('0'), h('button', { class: 'key ok', id: 'oSave', onclick: save }, 'VALIDER')),
       h('button', { class: 'btn s', style: 'align-self:flex-start', onclick: () => { st.more = !st.more; draw(); } }, st.more ? 'Masquer les options' : 'Date, note' + (st.kind === 'p' ? ', encaisseur, mode, preuve' : owner() ? ', preuve' : '')),
       st.more && st.kind === 'p' ? F('Encaissé par' + (owner() ? ' (laisser vide si c’est vous)' : ''), h('input', { id: 'oCol', value: st.col, autocomplete: 'off', list: 'colList', placeholder: 'Moi', disabled: !owner(), oninput: e => { st.col = e.target.value.trim(); } })) : null,
       st.more && st.kind === 'p' ? h('datalist', { id: 'colList' }, Array.from(new Set(S.P.filter(x => x.col).map(x => x.col))).map(n => h('option', { value: n }))) : null,
@@ -51,13 +61,13 @@ export function sheetOp(kind, agentId, cash, opts) {
     box.querySelectorAll('.chips.scroll .chip[aria-pressed="true"]').forEach(e => { const row = e.parentNode; row.scrollLeft = Math.max(0, e.offsetLeft - (row.clientWidth - e.offsetWidth) / 2); });
     prev();
   }
-  function read() { const p = C.parseAmt(st.amt.replace(/,$/, '')); return isFinite(p.v) && p.v > 0 ? (st.kind === 'r' && st.neg ? -p.v : p.v) : NaN; }
+  function read() { const v = /^\d+$/.test(st.amt) ? Number(st.amt) : NaN; return v > 0 ? (st.kind === 'r' && st.neg ? -v : v) : NaN; }  // montant tapé en DA, sans « m »
   function prev() {
     const a = findA(st.a), m = read(), el = $('#oPrev'), btn = $('#oSave'); if (!el) return;
-    $('#oHead').textContent = KL[st.kind] + ' · ' + a.n + (st.c ? ' › ' + st.c : st.kind === 'dep' && a.mn ? ' › ' + a.mn : '') + (st.amt ? ' · tapé ' + st.amt : '');
+    $('#oHead').textContent = KL[st.kind] + ' · ' + a.n + (st.c ? ' › ' + st.c : st.kind === 'dep' && a.mn ? ' › ' + a.mn : '') + '';
     $('#oDisp').textContent = isFinite(m) ? (m < 0 ? '−' : '') + num(Math.abs(m)) + ' DA' : '0';
     el.className = 'hint'; btn.disabled = false;
-    if (!isFinite(m)) { el.textContent = can('det') ? (a.c.debt < 0 ? 'Actuellement : ' : 'Reste actuel : ') + bal(a.c.debt) + ' · « 5 » puis « m » = 50 000 DA' : '« 5 » puis « m » = 50 000 DA'; btn.disabled = true; return; }
+    if (!isFinite(m)) { el.textContent = can('det') ? (a.c.debt < 0 ? 'Actuellement : ' : 'Reste actuel : ') + bal(a.c.debt) + ' · tapez le montant en DA ou touchez une suggestion' : 'Tapez le montant en DA ou touchez une suggestion'; btn.disabled = true; return; }
     if (st.kind === 'dep' && noMain(a) && !st.c) { el.className = 'hint bad'; el.textContent = 'Choisissez le caissier qui reçoit ce dépôt.'; btn.disabled = true; return; }
     const tSel = st.t && st.t !== t0 ? Date.parse(st.t) || Date.now() : Date.now();
     if (closedDay(tSel)) {
@@ -102,7 +112,7 @@ export function sheetOp(kind, agentId, cash, opts) {
     if (!box.isConnected) return document.removeEventListener('keydown', onKey);
     if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
     if (e.key === 'Enter' && e.target && e.target.tagName === 'BUTTON') return;
-    if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === 'm' || e.key === 'M') press('m'); else if (e.key === ',' || e.key === '.') press(',');
+    if (/^[0-9]$/.test(e.key)) press(e.key); 
     else if (e.key === 'Backspace') press('del'); else if (e.key === 'Enter') save(); else return;
     e.preventDefault();
   };
