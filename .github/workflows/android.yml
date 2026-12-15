@@ -42,6 +42,7 @@ jobs:
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json; echo "google-services.json ajouté"; else echo "Pas de Firebase : les notifications push seront inactives"; fi
       - run: npx cap sync android
+      - run: node scripts/shrink.js
       - name: Clé de signature stable (pour installer les mises à jour par-dessus)
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -58,7 +59,7 @@ jobs:
         working-directory: app-android/android
         env:
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-        run: chmod +x gradlew && ./gradlew $TASK --no-daemon && cp $APK ../Mobcash.apk
+        run: chmod +x gradlew && ./gradlew $TASK --no-daemon && cp $APK ../Mobcash.apk && ls -l ../Mobcash.apk
       - name: Construire l'APK séparée AutoMob (accessibilité + notifications)
         working-directory: app-android/android
         env:

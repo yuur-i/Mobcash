@@ -69,29 +69,5 @@ if (!g.includes('security-crypto')) {
   const strings = path.join(main, 'res', 'values', 'strings.xml');
   fs.writeFileSync(strings, fs.readFileSync(strings, 'utf8').replace('<string name="app_name">Mobcash</string>', '<string name="app_name">AutoMob</string>'));
 }
-// APK allégée (R8) : ~20 Mo -> quelques Mo, pour l'envoyer sur Google Drive (limite ~7 Mo).
-// Règles larges : on garde tout AutoMob, Capacitor, androidx.security/tink et les ponts JavaScript.
-{
-  fs.writeFileSync(path.join(root, 'android', 'app', 'automob-rules.pro'), [
-    '-keep class dz.mobcash.agents.auto.** { *; }',
-    '-keep class com.getcapacitor.** { *; }',
-    '-keep class androidx.security.crypto.** { *; }',
-    '-keep class com.google.crypto.tink.** { *; }',
-    '-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }',
-    '-keepattributes *Annotation*,JavascriptInterface,Signature,InnerClasses,EnclosingMethod',
-    '-dontwarn com.google.errorprone.annotations.**',
-    '-dontwarn javax.annotation.**',
-    '-dontwarn com.google.api.client.**',
-    '-dontwarn org.joda.time.**',
-    ''
-  ].join('\n'));
-  fs.appendFileSync(gradle, `
-android {
-    buildTypes {
-        debug { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'automob-rules.pro' }
-        release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'automob-rules.pro' }
-    }
-}
-`);
-}
+// Allègement R8 : fait par scripts/shrink.js pour les deux APK.
 console.log('Module AutoMob ajouté (APK séparée dz.mobcash.agents.auto)');
