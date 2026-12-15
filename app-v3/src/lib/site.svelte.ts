@@ -256,31 +256,71 @@ export async function lireHistoriquePeriode(de: number, a: number) {
 const jj = (t: number) => { const d = new Date(t); return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); };
 /** Rapport de profit du site sur N jours (demande à AutoMob). */
 export async function lireProfit(jours: number) { return lireProfitPeriode(Date.now() - (jours - 1) * 86400000, Date.now()); }
-/** Même rapport entre deux dates (incluses). */
-export async function lireProfitPeriode(de: number, a: number) {
-  if (!reel() || etat.role !== 'proprietaire') return;
-  site.profitCharge = true; site.profitErreur = '';
-  try {
+/* Rapports gardés sur le téléphone par période : affichage immédiat, mise à jour en arrière-plan par AutoMob. */
+type Rapport = { profit: typeof site.profit; jours: typeof site.profitJours; at: number };
+const RAP = 'moby-rapports';
+const rapports = (): Record<string, Rapport> => { try { return JSON.parse(localStorage.getItem(RAP) || '{}'); } catch (e) { return {}; } };
+const enCours = new Map<string, Promise<Rapport | null>>();
+let cleAffichee = '';
+function afficher(r: Rapport) { site.profit = r.profit; site.profitJours = r.jours; site.profitReel = true; }
+
+async function demanderProfit(de: number, a: number, cle: string): Promise<Rapport | null> {
+  const deja = enCours.get(cle); if (deja) return deja;
+  const p = (async () => {
     const res = await demanderSite('read', { path: '/en/admin/report/reportbyprofit', body: { date_from: jj(de), date_to: jj(a), fin_group: [173147], kassa: [], showTotal: false } }, 45000);
     const rows = Array.isArray(res?.data) ? res.data : [];
     const par = new Map<string, { caissier: string; depIn: number; depOut: number; commission: number }>();
+    const pj = new Map<string, { j: string; depIn: number; commission: number }>();
     for (const r of rows) {
       if (Number(r.rowTypeId) !== 0) continue;
       const n = String(r.name || '').replace(/\s*\([^)]*\)\s*$/, '');
       const o = par.get(n) || { caissier: n, depIn: 0, depOut: 0, commission: 0 };
       o.depIn += Number(r.sumDepIn) || 0; o.depOut += Number(r.sumDepOut) || 0; o.commission += Number(r.itogoNachislAgent) || 0;
       par.set(n, o);
+      if (/^\d{4}-\d{2}-\d{2}/.test(String(r.dt || ''))) {
+        const j = String(r.dt).slice(0, 10), q = pj.get(j) || { j, depIn: 0, commission: 0 };
+        q.depIn += Number(r.sumDepIn) || 0; q.commission += Number(r.itogoNachislAgent) || 0; pj.set(j, q);
+      }
     }
-    const pj = new Map<string, { j: string; depIn: number; commission: number }>();
-    for (const r of rows) {
-      if (Number(r.rowTypeId) !== 0 || !/^\d{4}-\d{2}-\d{2}/.test(String(r.dt || ''))) continue;
-      const j = String(r.dt).slice(0, 10), o = pj.get(j) || { j, depIn: 0, commission: 0 };
-      o.depIn += Number(r.sumDepIn) || 0; o.commission += Number(r.itogoNachislAgent) || 0; pj.set(j, o);
-    }
-    site.profitJours = [...pj.values()].sort((a, b) => a.j.localeCompare(b.j));
-    site.profit = [...par.values()]; site.profitReel = true;
-  } catch (e: any) { site.profitErreur = e.message || 'Lecture impossible.'; }
-  site.profitCharge = false;
+    const rap: Rapport = { profit: [...par.values()], jours: [...pj.values()].sort((x, y) => x.j.localeCompare(y.j)), at: Date.now() };
+    const tout = rapports(); tout[cle] = rap;
+    // On ne garde que les 12 rapports les plus récents.
+    const cles = Object.keys(tout).sort((x, y) => tout[y].at - tout[x].at).slice(0, 12);
+    try { localStorage.setItem(RAP, JSON.stringify(Object.fromEntries(cles.map(k => [k, tout[k]])))); } catch (e) { /* stockage plein */ }
+    return rap;
+  })();
+  enCours.set(cle, p);
+  try { return await p; } finally { enCours.delete(cle); }
+}
+
+/** Même rapport entre deux dates (incluses). Affiche tout de suite la dernière copie de cette période. */
+export async function lireProfitPeriode(de: number, a: number) {
+  if (!reel() || etat.role !== 'proprietaire') return;
+  const cle = C.dayKey(de) + '_' + C.dayKey(a);
+  cleAffichee = cle; site.profitErreur = '';
+  const copie = rapports()[cle];
+  if (copie) afficher(copie); else { site.profit = []; site.profitJours = []; }
+  // Copie de moins de 2 minutes : rien à redemander.
+  if (copie && Date.now() - copie.at < 120000) { site.profitCharge = false; return; }
+  site.profitCharge = true;
+  try { const r = await demanderProfit(de, a, cle); if (r && cleAffichee === cle) afficher(r); }
+  catch (e: any) { if (cleAffichee === cle && !copie) site.profitErreur = e.message || 'Lecture impossible.'; }
+  if (cleAffichee === cle) site.profitCharge = false;
+}
+
+/** Prépare en arrière-plan les rapports des périodes habituelles, pour qu'ils s'ouvrent sans attendre. */
+export async function prechargerRapports() {
+  if (!reel() || etat.role !== 'proprietaire') return;
+  const d = new Date(), t0 = new Date(d).setHours(0, 0, 0, 0), J = 86400000, now = Date.now();
+  const debut = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), prec = new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime();
+  const periodes: [number, number][] = [[t0 - 6 * J, now], [debut, now], [t0, now], [prec, debut - 1]];
+  const tout = rapports();
+  for (const [de, a] of periodes) {
+    const cle = C.dayKey(de) + '_' + C.dayKey(a), c = tout[cle];
+    // Mois dernier : une fois par jour suffit ; les autres : toutes les 10 minutes.
+    if (c && Date.now() - c.at < (a < t0 ? 86400000 : 600000)) continue;
+    try { await demanderProfit(de, a, cle); } catch (e) { return; } // AutoMob absent : on réessaiera plus tard
+  }
 }
 
 /** Détails d'un caissier (en ligne, login, compte, dernière opération) depuis la liste des EPOS du site. */

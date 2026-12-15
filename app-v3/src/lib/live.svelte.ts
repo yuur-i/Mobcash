@@ -43,7 +43,7 @@ function restaurer(id?: string): boolean {
     appliquer(); return true;
   } catch (e) { return false; }
 }
-function oublier() { localStorage.removeItem(COPIE); localStorage.removeItem('moby-site'); }
+function oublier() { localStorage.removeItem(COPIE); localStorage.removeItem('moby-site'); localStorage.removeItem('moby-rapports'); }
 
 export async function connecter(email: string, mdp: string) {
   live.erreur = '';
@@ -190,8 +190,9 @@ export async function demanderSite(action: string, params: any, max = 30000): Pr
   const r = await sb!.rpc('app_site_request', { p_action: action, p_params: params });
   if (r.error) throw new Error('Demande refusée.');
   const id = r.data, fin = Date.now() + max;
+  let pause = 800; // AutoMob répond en 3 à 6 s : on regarde souvent au début
   while (Date.now() < fin) {
-    await new Promise(ok => setTimeout(ok, 2000));
+    await new Promise(ok => setTimeout(ok, pause)); pause = Math.min(1500, pause + 200);
     const s = await sb!.rpc('app_site_result', { p_id: id });
     // app_site_result renvoie une table : une ligne dans un tableau.
     const l = Array.isArray(s.data) ? s.data[0] : s.data;
