@@ -38,3 +38,36 @@ h1 { font-size: 22px; margin: 0; } h2 { font-size: 15px; margin: 0 0 8px; color:
 .btn.secondaire { background: transparent; border-color: var(--action); color: var(--action); }
 .badge.rouge { background: var(--rouge-doux); color: var(--rouge); }
 .rouge { color: var(--rouge); }
+
+/* Palette Indigo (par défaut) : clair net, accent indigo. */
+:root[data-palette='indigo'] {
+  --fond: #F4F5FA; --surface: #FFFFFF; --encre: #111827; --encre-2: #6B7280; --bord: #E4E6EF;
+  --action: #4F46E5; --action-txt: #FFFFFF; --action-doux: #EEF0FF;
+  --dette: #C2410C; --dette-doux: #FDEDE4; --retard: #B45309; --retard-doux: #FEF3DC; --rouge: #DC2626; --rouge-doux: #FDE8E8;
+  --heros: linear-gradient(135deg, #4F46E5, #7C3AED);
+}
+:root[data-palette='indigo'][data-theme='sombre'] {
+  --fond: #0B0D17; --surface: #151827; --encre: #E8EAF3; --encre-2: #9CA3AF; --bord: #262A3D;
+  --action: #818CF8; --action-txt: #0B0D17; --action-doux: #1E2140;
+  --dette: #FB923C; --dette-doux: #3A2216; --retard: #FBBF24; --retard-doux: #3A2F12; --rouge: #F87171; --rouge-doux: #3B1A1A;
+  --heros: linear-gradient(135deg, #3730A3, #6D28D9);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette='indigo']:not([data-theme='clair']) {
+    --fond: #0B0D17; --surface: #151827; --encre: #E8EAF3; --encre-2: #9CA3AF; --bord: #262A3D;
+    --action: #818CF8; --action-txt: #0B0D17; --action-doux: #1E2140;
+    --dette: #FB923C; --dette-doux: #3A2216; --retard: #FBBF24; --retard-doux: #3A2F12; --rouge: #F87171; --rouge-doux: #3B1A1A;
+    --heros: linear-gradient(135deg, #3730A3, #6D28D9);
+  }
+}
+/* Palette Nuit : toujours sombre, accent vert menthe. */
+html:root[data-palette='nuit'] {
+  --fond: #07111F; --surface: #0F1B2E; --encre: #EAF2FF; --encre-2: #8FA3BF; --bord: #1C2B44;
+  --action: #34D399; --action-txt: #04130D; --action-doux: #0E2A24;
+  --dette: #FB923C; --dette-doux: #33200F; --retard: #FBBF24; --retard-doux: #33280C; --rouge: #F87171; --rouge-doux: #3A1A1D;
+  --heros: linear-gradient(135deg, #0F766E, #134E4A);
+  color-scheme: dark;
+}
+:root { --heros: linear-gradient(135deg, #0F766E, #115E59); --rayon: 16px; }
+.carte { border-radius: var(--rayon); }
+.btn { border-radius: 14px; }
