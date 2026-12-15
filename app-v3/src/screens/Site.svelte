@@ -11,7 +11,7 @@
   let q = $state('');
   const agentDe = (n: string) => { const m = relier(n); return m ? m.a.n + ' › ' + m.c : ''; };
   const reel = $derived(live.mode === 'pret');
-  onMount(() => { if (reel) { lireHistorique(); if (proprio) lireListeEpos(); } });
+  onMount(() => { if (reel) { lireHistorique(30); if (proprio) lireListeEpos(); } });
   // Retrait du pré-paiement (propriétaire) : montant puis confirmation.
   let retrait = $state(''), confirmer = $state(false), msgRetrait = $state(''), envoiR = $state(false);
   async function faireRetrait(n: string) {
@@ -19,11 +19,26 @@
     if (!msgRetrait) { msgRetrait = 'Retrait envoyé. Il apparaît dans les paiements du jour.'; retrait = ''; }
     confirmer = false;
   }
-  const liste = $derived(site.epos.filter(e => !e.del && (!q || (e.n + ' ' + e.id + ' ' + (agentDe(e.n) || '')).toLowerCase().includes(q.toLowerCase())))
-    .sort((a, b) => (site.soldes[a.n] || 0) - (site.soldes[b.n] || 0)));
+  // Comme la « List of EPOSes » du site : filtres par état et tri.
+  const FILTRES = [['tous', 'Tous'], ['en', 'En ligne'], ['hors', 'Hors ligne'], ['bas', 'Solde bas'], ['bloque', 'Bloqués'], ['suppr', 'Supprimés']] as const;
+  let etatF = $state<string>('tous');
+  const TRIS = [['solde', 'Solde ↑'], ['soldeD', 'Solde ↓'], ['nom', 'Nom'], ['activite', 'Activité']] as const;
+  let tri = $state<string>('solde');
+  const sol = (e: any) => site.soldes[e.n] || 0;
+  const liste = $derived(site.epos.filter(e => !e.del
+      && (etatF === 'tous' || (etatF === 'en' && e.enLigne) || (etatF === 'hors' && e.enLigne === false) || (etatF === 'bas' && sol(e) < 10000) || (etatF === 'bloque' && !!e.bloque))
+      && (!q || (e.n + ' ' + e.id + ' ' + (e.ville || '') + ' ' + (e.login || '') + ' ' + (agentDe(e.n) || '')).toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => tri === 'soldeD' ? sol(b) - sol(a) : tri === 'nom' ? a.n.localeCompare(b.n, 'fr') : tri === 'activite' ? (b.derniere || 0) - (a.derniere || 0) : sol(a) - sol(b)));
+  const totalListe = $derived(liste.reduce((s, e) => s + sol(e), 0));
+  const enLigneN = $derived(site.epos.filter(e => !e.del && e.enLigne).length);
   const fiche = $derived(site.epos.find(e => e.n === etat.ficheEpos));
   let filtre = $state('');
-  const hist = $derived(site.historique.filter(h => !filtre || h.caissier === filtre));
+  // Historique comme « Deposit history » : période et caissier.
+  let jh = $state(7);
+  // Les 30 derniers jours sont déjà chargés (toutes les 5 min) : la période filtre seulement.
+  const debutH = $derived(new Date().setHours(0, 0, 0, 0) - (jh - 1) * 86400000);
+  const hist = $derived(site.historique.filter(h => h.t >= debutH && (!filtre || h.caissier === filtre)));
+  const totalH = $derived(hist.reduce((s, h) => s + h.m, 0));
   const jours = $derived.by(() => {
     const m = new Map<string, typeof hist>();
     for (const h of hist) { const d = date(h.t); m.set(d, [...(m.get(d) || []), h]); }
@@ -34,7 +49,7 @@
   const prof = $derived(site.profit.map(p => site.profitReel ? p : ({ caissier: p.caissier, depIn: f(p.depIn), depOut: f(p.depOut), commission: f(p.commission) })).sort((a, b) => b.commission - a.commission));
   $effect(() => { if (reel && vue === 'profit' && proprio) lireProfit(periode); });
   const somme = (k: 'depIn' | 'depOut' | 'commission') => prof.reduce((s, p) => s + p[k], 0);
-  const depuis = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? 'il y a ' + m + ' min' : 'il y a ' + Math.round(m / 60) + ' h'; };
+  const depuis = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? 'il y a ' + m + ' min' : m < 2880 ? 'il y a ' + Math.round(m / 60) + ' h' : 'il y a ' + Math.round(m / 1440) + ' j'; };
   const payer = (n: string) => { etat.preCaissier = n; aller('payer'); };
 </script>
 
@@ -53,6 +68,11 @@
       {#if fiche.derniere}<div class="info"><span class="discret">Dernière opération</span><span>{depuis(fiche.derniere)}</span></div>{/if}
       {#if fiche.compte !== undefined}<div class="info"><span class="discret">Compte EPOS</span><span class="chiffre">{DA(fiche.compte)}</span></div>{/if}
       {#if fiche.login}<div class="info"><span class="discret">Login caissier</span><span>{fiche.login}</span></div>{/if}
+      {#if fiche.ville}<div class="info"><span class="discret">Ville</span><span>{fiche.ville}</span></div>{/if}
+      {#if fiche.adresse}<div class="info"><span class="discret">Adresse</span><span>{fiche.adresse}</span></div>{/if}
+      {#if fiche.bloque}<div class="info"><span class="discret">Blocage</span><span class="rouge">{fiche.bloque}</span></div>{/if}
+      {#if fiche.verifie !== undefined}<div class="info"><span class="discret">Agent vérifié</span><span>{fiche.verifie ? 'Oui' : 'Non'}</span></div>{/if}
+      {#if fiche.cree}<div class="info"><span class="discret">Créé le</span><span>{date(fiche.cree)}</span></div>{/if}
     </section>
   {/if}
   {#if proprio}
@@ -82,10 +102,12 @@
   </div>
 
   {#if vue === 'historique'}
-    <div class="filtres">
-      <button class="puce" aria-pressed={!filtre} onclick={() => (filtre = '')}>Tous</button>
-      {#each site.epos.filter(e => !e.del) as e (e.n)}<button class="puce" aria-pressed={filtre === e.n} onclick={() => (filtre = e.n)}>{e.n}</button>{/each}
-    </div>
+    <div class="filtres">{#each [[1, "Aujourd'hui"], [7, '7 jours'], [14, '14 jours'], [30, '30 jours']] as [v, t]}<button class="puce" aria-pressed={jh === v} onclick={() => (jh = Number(v))}>{t}</button>{/each}</div>
+    <select class="recherche" bind:value={filtre} aria-label="Caissier">
+      <option value="">Tous les caissiers</option>
+      {#each [...site.epos].filter(e => !e.del).sort((a, b) => a.n.localeCompare(b.n, 'fr')) as e (e.n)}<option value={e.n}>{e.n}</option>{/each}
+    </select>
+    <section class="carte resume"><span><small class="discret">Total déposé</small><b class="chiffre">{DA(totalH)}</b></span><span><small class="discret">Dépôts</small><b class="chiffre">{hist.length}</b></span></section>
     {#each jours as [j, lignes] (j)}
       <section class="carte bloc">
         <div class="tete"><h2>{j}</h2><b class="chiffre">{DA(lignes.reduce((s, h) => s + h.m, 0))}</b></div>
@@ -109,16 +131,27 @@
       <p class="note discret">{site.profitReel ? 'Rapport « Profit report » du site, lu par AutoMob.' : 'Données d’exemple.'} Commission : 5 % des dépôts moins 2 % des retraits.</p>
     </section>
   {:else}
-    <input class="recherche" type="search" placeholder="Chercher un caissier, un numéro EPOS, un agent" bind:value={q} />
-    <section class="carte">
-      {#each liste as e (e.n)}
-        <button class="ep" onclick={() => (etat.ficheEpos = e.n)}>
-          <span class="enl" class:on={e.enLigne} title={e.enLigne ? 'En ligne' : 'Hors ligne'}></span>
-          <span class="g"><b>{e.n}</b><small class="discret">#{e.id} · {agentDe(e.n) || 'site seulement'}</small></span>
-          <b class="chiffre" class:rouge={(site.soldes[e.n] || 0) < 10000}>{DA(site.soldes[e.n] || 0)}</b>
-        </button>
-      {/each}
-    </section>
+    <input class="recherche" type="search" placeholder="Chercher un caissier, un numéro EPOS, une ville, un login" bind:value={q} />
+    <div class="filtres">{#each FILTRES as [v, t]}<button class="puce" aria-pressed={etatF === v} onclick={() => (etatF = v)}>{t}</button>{/each}</div>
+    {#if etatF === 'suppr'}
+      <section class="carte">
+        {#each site.supprimes as e (e.id)}
+          <div class="ep"><span class="g"><b>{e.n}</b><small class="discret">#{e.id}{e.ville ? ' · ' + e.ville : ''}{e.le ? ' · supprimé le ' + date(e.le) : ''}</small></span></div>
+        {:else}<p class="vide discret">{reel ? 'Aucun EPOS supprimé (ou liste pas encore lue par AutoMob).' : 'Aucun EPOS supprimé.'}</p>{/each}
+      </section>
+    {:else}
+      <div class="barre-tri"><small class="discret">{liste.length} caissier(s) · {enLigneN} en ligne · {DA(totalListe)}</small>
+        <select bind:value={tri} aria-label="Trier">{#each TRIS as [v, t]}<option value={v}>{t}</option>{/each}</select></div>
+      <section class="carte">
+        {#each liste as e (e.n)}
+          <button class="ep" onclick={() => (etat.ficheEpos = e.n)}>
+            <span class="enl" class:on={e.enLigne} title={e.enLigne ? 'En ligne' : 'Hors ligne'}></span>
+            <span class="g"><b>{e.n}</b><small class="discret">#{e.id}{e.ville ? ' · ' + e.ville : ''}{e.derniere ? ' · ' + depuis(e.derniere) : ''}{e.bloque ? ' · bloqué' : ''}</small></span>
+            <b class="chiffre" class:rouge={sol(e) < 10000}>{DA(sol(e))}</b>
+          </button>
+        {:else}<p class="vide discret">Aucun caissier.</p>{/each}
+      </section>
+    {/if}
   {/if}
 {/if}
 
@@ -128,6 +161,12 @@
   .segments button[aria-selected='true'] { background: var(--action); color: var(--action-txt); }
   .filtres { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; }
   .filtres .puce { min-height: 40px; }
+  .barre-tri { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .barre-tri select { min-height: 36px; border-radius: 10px; border: 1px solid var(--bord); background: var(--surface); padding: 0 8px; }
+  select.recherche { appearance: auto; }
+  .resume { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 16px; margin-bottom: 12px; }
+  .resume span { display: flex; flex-direction: column; } .resume b { font-size: 18px; }
+  .vide { padding: 14px 16px; margin: 0; }
   .recherche { width: 100%; min-height: 48px; border-radius: 14px; border: 1px solid var(--bord); background: var(--surface); padding: 0 14px; margin-bottom: 12px; }
   .ep, .rang { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 16px; background: none; border: 0; border-bottom: 1px solid var(--bord); text-align: start; cursor: pointer; }
   .rang { padding: 11px 0; cursor: default; }

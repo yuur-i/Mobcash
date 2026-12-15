@@ -7,7 +7,7 @@ import { live, client, ecrire, uid, demanderSite } from './live.svelte';
 
 export type Statut = 'attente' | 'lent' | 'cours' | 'paye' | 'erreur' | 'local';
 export interface PaiementSite { id: string; caissier: string; agent: string | null; m: number; t: number; statut: Statut; ref?: string; err?: string; retrait?: boolean }
-export interface Epos { n: string; id: number; del: boolean; enLigne?: boolean; login?: string; compte?: number; derniere?: number }
+export interface Epos { n: string; id: number; del: boolean; enLigne?: boolean; login?: string; compte?: number; derniere?: number; ville?: string; adresse?: string; cree?: number; bloque?: string; verifie?: boolean }
 
 export let PLAFOND = 500000;
 let ref = 1293700;
@@ -26,6 +26,10 @@ export const site = $state({
   ].map(([n, id, del], i) => ({ n: n as string, id: id as number, del: !!del, enLigne: i % 3 !== 2, login: String(n).toLowerCase().replace(/\s/g, '') + '_c',
     compte: 2000 + i * 1750, derniere: Date.now() - (i * 47 + 12) * 60000 })) as Epos[],
   carte: [] as { cashier: string; id: number }[],
+  // EPOS supprimés du site (liste des EPOS), pour consultation.
+  // Profit par jour (totaux de tous les caissiers), du même rapport.
+  profitJours: [] as { j: string; depIn: number; commission: number }[],
+  supprimes: [] as { n: string; id: number; ville?: string; le?: number }[],
   profitReel: false, profitCharge: false, profitErreur: '',
   // Historique des dépôts (imperiumhistory), les plus récents en premier.
   historique: [] as { id: string; caissier: string; m: number; t: number; ref: string }[],
@@ -233,10 +237,10 @@ function nomSite(c: string) {
   return e ? e.n : (eposDe(c) || c);
 }
 
-export async function lireHistorique(jours = 14) {
+export async function lireHistorique(jours = 14) { return lireHistoriquePeriode(Date.now() - jours * 86400000, Date.now()); }
+export async function lireHistoriquePeriode(de: number, a: number) {
   if (!reel() || etat.role !== 'proprietaire') return;
-  const fin = new Date(), debut = new Date(Date.now() - jours * 86400000);
-  const r = await client().rpc('app_site_history', { p_from: C.dayKey(debut.getTime()), p_to: C.dayKey(fin.getTime()) });
+  const r = await client().rpc('app_site_history', { p_from: C.dayKey(de), p_to: C.dayKey(a) });
   if (r.error || !r.data) return;
   site.historique = r.data.map((h: any) => ({ id: h.k, caissier: h.name, m: Number(h.amount), t: new Date(String(h.at).replace(' ', 'T')).getTime(), ref: h.name + ' #' + h.id }));
 }
@@ -259,6 +263,13 @@ export async function lireProfitPeriode(de: number, a: number) {
       o.depIn += Number(r.sumDepIn) || 0; o.depOut += Number(r.sumDepOut) || 0; o.commission += Number(r.itogoNachislAgent) || 0;
       par.set(n, o);
     }
+    const pj = new Map<string, { j: string; depIn: number; commission: number }>();
+    for (const r of rows) {
+      if (Number(r.rowTypeId) !== 0 || !/^\d{4}-\d{2}-\d{2}/.test(String(r.dt || ''))) continue;
+      const j = String(r.dt).slice(0, 10), o = pj.get(j) || { j, depIn: 0, commission: 0 };
+      o.depIn += Number(r.sumDepIn) || 0; o.commission += Number(r.itogoNachislAgent) || 0; pj.set(j, o);
+    }
+    site.profitJours = [...pj.values()].sort((a, b) => a.j.localeCompare(b.j));
     site.profit = [...par.values()]; site.profitReel = true;
   } catch (e: any) { site.profitErreur = e.message || 'Lecture impossible.'; }
   site.profitCharge = false;
@@ -272,11 +283,17 @@ export async function lireListeEpos() {
     const rows = Array.isArray(res?.data) ? res.data : [];
     const par = new Map<number, any>();
     for (const r of rows) { const id = Number((r.cashdeskId && r.cashdeskId[0] && r.cashdeskId[0].name) || r.cashdeskId); if (id) par.set(id, r); }
+    const dt = (v: any) => (v ? new Date(String(v).replace(' ', 'T')).getTime() : undefined);
     site.epos = site.epos.map(e => {
       const r = par.get(e.id); if (!r) return e;
       return { ...e, enLigne: r.online === 'Yes', login: r.cashierLogin || undefined, compte: r.balanceRaw != null ? Number(r.balanceRaw) : undefined,
-        derniere: r.lastOperationDt ? new Date(String(r.lastOperationDt).replace(' ', 'T')).getTime() : undefined };
+        derniere: dt(r.lastOperationDt), ville: r.cityName || undefined, adresse: r.adress || undefined, cree: dt(r.kassaCreateDt),
+        bloque: r.blockTypeName && !/^(no|non|-|none)?$/i.test(String(r.blockTypeName).trim()) ? String(r.blockTypeName) : undefined,
+        verifie: r.verifyAgent ? r.verifyAgent === 'Yes' : undefined };
     });
+    const actifs = new Set(site.epos.map(e => e.id));
+    site.supprimes = [...par.entries()].filter(([id, r]) => r.deleted === 'Yes' && !actifs.has(id))
+      .map(([id, r]) => ({ n: String(r.name || id), id, ville: r.cityName || undefined, le: dt(r.kassaDeleteDt) }));
   } catch (e) { /* détails facultatifs */ }
 }
 
