@@ -1,6 +1,6 @@
 {
   "appId": "dz.mobcash.agents",
-  "appName": "Mobcash",
+  "appName": "Moby",
   "webDir": "www",
   "server": {
     "url": "https://yuur-i.github.io/Mobcash/app/",

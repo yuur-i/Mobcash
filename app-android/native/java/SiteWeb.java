@@ -35,6 +35,10 @@ public class SiteWeb {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        // Android ajoute sinon l'en-tête « X-Requested-With: <nom de l'appli> », qui écrase « XMLHttpRequest »
+        // dont le site a besoin pour répondre en JSON (réponse vide sinon).
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
+            androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(s, java.util.Collections.emptySet());
         s.setCacheMode(WebSettings.LOAD_DEFAULT);          // garde images/scripts du site en cache
         s.setUseWideViewPort(true);                        // site prévu pour ordinateur : page entière, zoomable
         s.setLoadWithOverviewMode(true);
