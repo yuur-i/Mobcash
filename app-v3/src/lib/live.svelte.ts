@@ -162,8 +162,10 @@ export async function demanderSite(action: string, params: any, max = 30000): Pr
   while (Date.now() < fin) {
     await new Promise(ok => setTimeout(ok, 2000));
     const s = await sb!.rpc('app_site_result', { p_id: id });
-    if (s.data && s.data.status === 'done') return s.data.result;
-    if (s.data && s.data.status === 'error') throw new Error(s.data.error || 'Erreur du site.');
+    // app_site_result renvoie une table : une ligne dans un tableau.
+    const l = Array.isArray(s.data) ? s.data[0] : s.data;
+    if (l && l.status === 'done') return l.result;
+    if (l && l.status === 'error') throw new Error(l.error || 'Erreur du site.');
   }
   throw new Error('AutoMob n’a pas répondu. Vérifiez qu’il est connecté sur le téléphone.');
 }
