@@ -7,12 +7,14 @@
   let q = $state('');
   const liste = $derived(k.A.filter(a => !q || (a.n + ' ' + (a.city || '') + ' ' + (a.cash || []).join(' ')).toLowerCase().includes(q.toLowerCase())));
   const choisi = $derived(k.A.find(a => a.id === route.agent));
+  const valider = () => { k.aValider.forEach(d => etat.valides.add(d.id)); etat.valides = new Set(etat.valides); };
+  const payerCaissier = (c: string) => { etat.preCaissier = c; aller('payer'); };
   const statut = (a: any) => a.off ? ['désactivé', ''] : a.c.over ? [Math.round(a.c.pct * 100) + ' % de la limite', 'dette'] : a.c.late ? ['retard ' + a.c.since + ' j', 'retard'] : a.c.debt > 0 ? ['en cours', 'recu'] : ['en règle', 'recu'];
 </script>
 
 {#if choisi}
   {@const a = choisi}
-  <button class="puce" onclick={() => aller('agents')}>‹ Tous les agents</button>
+  <button class="puce" onclick={() => aller('dettes')}>‹ Toutes les dettes</button>
   <section class="carte fiche">
     <div class="tete"><div><h1>{a.n}</h1><small class="discret">{a.city} · {a.tel || 'pas de téléphone'}</small></div>
       <span class="badge {statut(a)[1]}">{statut(a)[0]}</span></div>
@@ -23,7 +25,8 @@
   <section class="carte bloc">
     <h2>Reste par caissier</h2>
     {#each Object.entries(a.c.byCash) as [c, m]}
-      <div class="caissier"><span>{c}</span><b class="chiffre" class:dette={Number(m) > 0} class:recu={Number(m) < 0}>{DA(Number(m))}</b></div>
+      <div class="caissier"><span class="g">{c}</span><b class="chiffre" class:dette={Number(m) > 0} class:recu={Number(m) < 0}>{DA(Number(m))}</b>
+        {#if etat.role === 'proprietaire' && (a.cash || []).includes(c)}<button class="btn secondaire petit" onclick={() => payerCaissier(c)}>Payer</button>{/if}</div>
     {:else}<p class="discret">Rien à répartir.</p>{/each}
   </section>
   <section class="carte bloc">
@@ -31,10 +34,21 @@
     {#each [...a.c.lines].reverse() as o (o.id)}<LigneOp {o} jour />{/each}
   </section>
 {:else}
+  <section class="kpis">
+    <div class="carte kpi"><small class="discret">Dette totale</small><b class="chiffre dette">{DA(k.detteTotale)}</b></div>
+    <div class="carte kpi"><small class="discret">En retard</small><b class="chiffre" class:retard={k.retards}>{k.retards}</b></div>
+    <div class="carte kpi"><small class="discret">Hors limite</small><b class="chiffre" class:dette={k.horsLimite}>{k.horsLimite}</b></div>
+  </section>
+  {#if k.aValider.length && etat.role === 'proprietaire'}
+    <section class="carte bloc valider">
+      <span class="g"><b>{k.aValider.length} dépôt(s) de Salim à valider</b><small class="discret">{DA(k.aValider.reduce((s, d) => s + d.m, 0))}</small></span>
+      <button class="btn principal" onclick={valider}>Valider</button>
+    </section>
+  {/if}
   <input class="recherche" type="search" placeholder="Chercher un agent, une ville, un caissier" bind:value={q} />
   <section class="carte">
     {#each liste as a (a.id)}
-      <button class="agent" class:off={a.off} onclick={() => aller('agents/' + a.id)}>
+      <button class="agent" class:off={a.off} onclick={() => aller('dettes/' + a.id)}>
         <span class="point {statut(a)[1]}"></span>
         <span class="g"><b>{a.n}</b><small class="discret">{a.city} · {statut(a)[0]}</small></span>
         <span class="chiffre" class:dette={a.c.debt > 0}>{etat.role === 'proprietaire' ? DA(a.c.debt) : ''}</span>
@@ -57,6 +71,11 @@
   .solde { font-size: 32px; font-weight: 800; margin: 12px 0 8px; }
   .jauge { height: 8px; border-radius: 4px; background: var(--fond); overflow: hidden; margin-bottom: 8px; }
   .jauge div { height: 100%; background: var(--action); } .jauge div.rouge { background: var(--dette); }
-  .caissier { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--bord); }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .kpi { padding: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .kpi b { font-size: 16px; white-space: nowrap; }
+  .valider { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+  .petit { min-height: 40px; }
+  .caissier { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--bord); }
   .caissier:last-child { border-bottom: 0; }
 </style>

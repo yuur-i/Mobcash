@@ -1,30 +1,33 @@
 <script lang="ts">
   let { page, aller, role }: { page: string; aller: (p: string) => void; role: string } = $props();
-  const entrees = [
-    { p: 'accueil', t: 'Accueil', d: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
-    { p: 'agents', t: 'Agents', d: 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8' },
-    { p: 'saisie', t: 'Saisie', d: 'M12 5v14M5 12h14' },
-    { p: 'tournee', t: 'Tournée', d: 'M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5' },
-    { p: 'caisse', t: 'Caisse', d: 'M3 7h18v12H3zM3 11h18M7 15h3' }
-  ];
+  const I = {
+    payer: 'M3 7h18v12H3zM3 11h18M16 15h2',
+    dettes: 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8',
+    journal: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+    tournee: 'M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
+    plus: 'M5 12h.01M12 12h.01M19 12h.01'
+  };
+  // Un onglet d'action en premier, selon le rôle ; le reste est rangé dans Plus.
+  const entrees = $derived([
+    role === 'proprietaire' ? { p: 'payer', t: 'Payer' } : { p: 'tournee', t: 'Tournée' },
+    { p: 'dettes', t: 'Dettes' }, { p: 'journal', t: 'Journal' }, { p: 'plus', t: 'Plus' }
+  ] as { p: keyof typeof I; t: string }[]);
+  const actif = $derived(page === 'caisse' || page === 'saisie' || (page === 'tournee' && role === 'proprietaire') ? 'plus' : page);
 </script>
 
 <nav aria-label="Navigation principale">
-  {#each entrees as e}
-    {#if e.p !== 'caisse' || role === 'proprietaire'}
-      <button class:actif={page === e.p} class:centre={e.p === 'saisie'} onclick={() => aller(e.p)} aria-current={page === e.p ? 'page' : undefined}>
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={e.d} /></svg>
-        <span>{e.t}</span>
-      </button>
-    {/if}
+  {#each entrees as e (e.p)}
+    <button class:actif={actif === e.p} onclick={() => aller(e.p)} aria-current={actif === e.p ? 'page' : undefined}>
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={I[e.p]} /></svg>
+      <span>{e.t}</span>
+    </button>
   {/each}
 </nav>
 
 <style>
-  nav { position: fixed; inset-inline: 0; bottom: 0; display: flex; justify-content: space-around; align-items: flex-end;
-        background: var(--surface); border-top: 1px solid var(--bord); padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); z-index: 10; }
-  button { flex: 1; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0;
-           color: var(--encre-2); font-size: 12px; font-weight: 600; min-height: 52px; cursor: pointer; }
-  button.actif { color: var(--action); }
-  .centre svg { background: var(--action); color: var(--action-txt); border-radius: 16px; width: 52px; height: 52px; padding: 13px; margin-top: -22px; box-shadow: 0 4px 12px rgba(15, 118, 110, .35); }
+  nav { position: fixed; inset-inline: 0; bottom: 0; display: flex; justify-content: space-around;
+        background: var(--surface); border-top: 1px solid var(--bord); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); z-index: 10; }
+  button { flex: 1; max-width: 140px; display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; border-radius: 12px;
+           color: var(--encre-2); font-size: 13px; font-weight: 600; min-height: 56px; cursor: pointer; }
+  button.actif { color: var(--action); background: var(--action-doux); }
 </style>

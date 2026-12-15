@@ -4,7 +4,7 @@
   import { aller } from '../lib/route.svelte';
   const k = $derived(calcul());
   const types = $derived(etat.role === 'proprietaire'
-    ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['w', 'Retrait payé'], ['d', 'Je lui dois'], ['o', 'Payé à l’agent'], ['r', 'Correction']]
+    ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['r', 'Correction']]
     : [['dep', 'Dépôt'], ['p', 'Encaissé']]);
   let type = $state('dep'), agent = $state(''), caissier = $state(''), saisie = $state(''), fait = $state('');
   const a = $derived(k.actifs.find(x => x.id === agent));
@@ -74,7 +74,7 @@
   <button class="btn efface" aria-label="Effacer un chiffre" onclick={() => touche('⌫')}>⌫</button>
 </div>
 <button class="btn principal valider" disabled={!ok} onclick={valider}>Valider</button>
-{#if fait}<p class="recu ok" role="status">{fait} <button class="lien" onclick={() => aller('accueil')}>Voir l'accueil</button></p>{/if}
+{#if fait}<p class="recu ok" role="status">{fait} <button class="lien" onclick={() => aller('journal')}>Voir le journal</button></p>{/if}
 
 <style>
   .types { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 4px; }
