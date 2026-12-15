@@ -131,6 +131,63 @@
         try { await rpc('site_push', { p_key: SITE_KEY, p_epos: null, p_deps: null, p_logged_in: e.message !== 'DECONNECTE', p_error: e.message }); } catch (_) {}
       }
     }
+    /* ---------- File de demandes en lecture seule (site_requests) ----------
+       La base n'accepte que les actions en liste blanche (site_req_allowed) ; aucune ne déplace d'argent. */
+    const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+    function pageInfo(html, path) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const links = [...doc.querySelectorAll('a[href]')].map((a) => ({ t: clean(a.textContent).slice(0, 80), h: a.getAttribute('href') }))
+        .filter((l) => l.t && /^\/(en\/)?admin\//.test(l.h || ''));
+      const forms = [...doc.querySelectorAll('form')].map((f) => ({
+        action: f.getAttribute('action'), method: f.getAttribute('method'),
+        fields: [...f.querySelectorAll('input,select,textarea')].filter((i) => i.type !== 'password' && i.type !== 'hidden')
+          .map((i) => ({ name: i.name || i.id, type: i.type || i.tagName.toLowerCase(), label: clean((i.labels && i.labels[0] && i.labels[0].textContent) || i.placeholder),
+            options: i.tagName === 'SELECT' ? [...i.options].slice(0, 50).map((o) => [o.value, clean(o.textContent)]) : undefined }))
+      }));
+      const tables = [...doc.querySelectorAll('table')].slice(0, 5).map((t) => ({
+        head: [...t.querySelectorAll('thead th, tr:first-child th')].map((h) => clean(h.textContent)),
+        rows: [...t.querySelectorAll('tbody tr')].slice(0, 200).map((r) => [...r.cells].map((c) => clean(c.textContent).slice(0, 80)))
+      }));
+      const buttons = [...doc.querySelectorAll('button, input[type=button], input[type=submit]')].map((b) => clean(b.textContent || b.value)).filter(Boolean).slice(0, 60);
+      const js = [...doc.querySelectorAll('script')].map((s) => s.src || s.textContent).join('\n');
+      const endpoints = [...new Set((js.match(/["'`]\/(?:en\/)?admin\/[A-Za-z0-9_\/\-]+["'`]/g) || []).map((x) => x.slice(1, -1)))].slice(0, 200);
+      const scripts = [...doc.querySelectorAll('script[src]')].map((s) => s.getAttribute('src')).slice(0, 40);
+      return { path, title: clean(doc.title), h1: clean((doc.querySelector('h1,h2') || {}).textContent), links, forms, tables, buttons, endpoints, scripts };
+    }
+    async function getPage(path) {
+      const r = await fetch(path, { credentials: 'include' });
+      const html = await r.text();
+      if (/\/signin/.test(r.url)) { N.event('DECONNECTE'); throw new Error('DECONNECTE'); }
+      return pageInfo(html, path);
+    }
+    async function runRequest(q) {
+      const p = q.params || {};
+      if (q.action === 'tree') return await site('/admin/cashbox/getimperiumtree', { id: SUPERAGENT });
+      if (q.action === 'history') return await site('/en/admin/report/imperiumhistory', { datefrom: '', dateFrom: p.dateFrom, dateTo: p.dateTo, agentId: null, fingroupIds: null, kassaIds: p.kassaIds || null });
+      if (q.action === 'read') return await site(p.path, p.body || {});
+      if (q.action === 'get') return await getPage(p.path);
+      if (q.action === 'discover') {
+        const start = await getPage(p.path || '/en/admin/cashbox/imperiumbetstruct');
+        const pages = [start];
+        const todo = [...new Set(start.links.map((l) => l.h.split('#')[0]))].filter((h) => h && h !== start.path).slice(0, 40);
+        for (const h of todo) { try { pages.push(await getPage(h)); } catch (e) { pages.push({ path: h, error: e.message }); } }
+        return { menu: start.links, pages };
+      }
+      throw new Error('action inconnue');
+    }
+    let reqBusy = false;
+    async function reqTick() {
+      if (reqBusy) return; reqBusy = true;
+      try {
+        const rows = await rpc('site_req_claim', { p_key: SITE_KEY });
+        if (!rows || !rows.length) return;
+        const q = rows[0];
+        try { await rpc('site_req_done', { p_key: SITE_KEY, p_id: q.id, p_ok: true, p_result: await runRequest(q), p_error: null }); }
+        catch (e) { await rpc('site_req_done', { p_key: SITE_KEY, p_id: q.id, p_ok: false, p_result: null, p_error: e.message }); }
+      } catch (_) {} finally { reqBusy = false; }
+    }
+    setInterval(reqTick, 4000);
+
     setInterval(() => site('/admin/cashbox/getimperiumtree', { id: SUPERAGENT }).catch(() => {}), 4 * 60 * 1000);
     setInterval(() => sync(2), 5 * 60 * 1000);
     sync(3);
