@@ -32,7 +32,7 @@ export const site = $state({
   supprimes: [] as { n: string; id: number; ville?: string; le?: number }[],
   profitReel: false, profitCharge: false, profitErreur: '',
   // Historique des dépôts (imperiumhistory), les plus récents en premier.
-  historique: [] as { id: string; caissier: string; m: number; t: number; ref: string }[],
+  historique: [] as { id: string; caissier: string; m: number; t: number; ref: string; at?: string }[],
   // Rapport de profit (reportbyprofit) par EPOS, sur 30 jours : dépôts et retraits des joueurs, commission créditée à l'agent.
   profit: [] as { caissier: string; depIn: number; depOut: number; commission: number }[]
 });
@@ -44,7 +44,9 @@ export const site = $state({
   let r = 1293500;
   site.historique = Array.from({ length: 22 }, (_, i) => {
     const c = noms[(i * 3) % noms.length];
-    return { id: 'h' + i, caissier: c, m: montants[(i * 5) % montants.length], t: now - Math.floor(i / 3) * J - (i % 3) * 3 * 3600000 - 1800000, ref: c + ' #' + ++r };
+    const t = now - Math.floor(i / 3) * J - (i % 3) * 3 * 3600000 - 1800000, d = new Date(t);
+    const at = C.dayKey(t) + ' ' + [d.getHours(), d.getMinutes(), d.getSeconds()].map(x => String(x).padStart(2, '0')).join(':');
+    return { id: 'h' + i, caissier: c, m: montants[(i * 5) % montants.length], t, ref: c + ' #' + ++r, at };
   });
   site.profit = noms.map((c, i) => {
     const depIn = 1800000 + ((i * 731000) % 2600000), depOut = Math.round(depIn * (0.55 + (i % 4) * 0.07));
@@ -242,7 +244,7 @@ export async function lireHistoriquePeriode(de: number, a: number) {
   if (!reel() || etat.role !== 'proprietaire') return;
   const r = await client().rpc('app_site_history', { p_from: C.dayKey(de), p_to: C.dayKey(a) });
   if (r.error || !r.data) return;
-  site.historique = r.data.map((h: any) => ({ id: h.k, caissier: h.name, m: Number(h.amount), t: new Date(String(h.at).replace(' ', 'T')).getTime(), ref: h.name + ' #' + h.id }));
+  site.historique = r.data.map((h: any) => ({ id: h.k, caissier: h.name, m: Number(h.amount), t: new Date(String(h.at).replace(' ', 'T')).getTime(), ref: h.name + ' #' + h.id, at: String(h.at) }));
 }
 
 const jj = (t: number) => { const d = new Date(t); return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); };

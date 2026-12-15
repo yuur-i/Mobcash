@@ -16,6 +16,8 @@
   import Salim from './screens/Salim.svelte';
   import Rapports from './screens/Rapports.svelte';
   import Reglages from './screens/Reglages.svelte';
+  import Import from './screens/Import.svelte';
+  import { auto as importAuto } from './lib/rapprochement';
   import Nav from './components/Nav.svelte';
   import Connexion from './screens/Connexion.svelte';
   import { live, demarrer } from './lib/live.svelte';
@@ -25,12 +27,12 @@
 
   onMount(() => { demarrer(); });
   // Après une connexion faite depuis l'écran de connexion.
-  $effect(() => { if (live.mode === 'pret' && !lance) { lance = true; viderDemo(); lireEtat(); lireHistorique(30); setInterval(lireEtat, 30000); setInterval(() => lireHistorique(30), 300000); } });
+  $effect(() => { if (live.mode === 'pret' && !lance) { lance = true; viderDemo(); lireEtat(); lireHistorique(30).then(importAuto); setInterval(lireEtat, 30000); setInterval(() => lireHistorique(30).then(importAuto), 300000); } });
   let lance = false;
 
   appliquer();
   const page = $derived(!route.page || (route.page === 'payer' && !peutPayer()) || (route.page === 'site' && etat.role !== 'proprietaire') ? 'accueil' : route.page);
-  const titres: Record<string, string> = { accueil: 'Moby', site: 'Site managment', payer: 'Payer', dettes: 'Dettes', journal: "Journal du jour", plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse', rapports: 'Rapports', reglages: 'Réglages', salim: 'Contrôle de ' + (etat.reglages.colName || 'Salim') };
+  const titres: Record<string, string> = { accueil: 'Moby', site: 'Site managment', payer: 'Payer', dettes: 'Dettes', journal: "Journal du jour", plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse', rapports: 'Rapports', reglages: 'Réglages', import: 'Import et rapprochement', salim: 'Contrôle de ' + (etat.reglages.colName || 'Salim') };
   // Balayer à gauche ou à droite passe à l'onglet voisin (même ordre que la barre du bas).
   let depart: { x: number; y: number; t: number } | null = null;
   let sens = $state(0);
@@ -91,6 +93,7 @@
   {:else if page === 'salim' && etat.role === 'proprietaire'}<Salim />
   {:else if page === 'rapports' && etat.role === 'proprietaire'}<Rapports />
   {:else if page === 'reglages' && etat.role === 'proprietaire'}<Reglages />
+  {:else if page === 'import' && etat.role === 'proprietaire'}<Import />
   {:else}<Accueil />{/if}
   </div>{/key}
 </main>
