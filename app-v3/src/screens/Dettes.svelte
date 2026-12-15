@@ -34,7 +34,7 @@
   <section class="carte bloc">
     <h2>Reste par caissier</h2>
     {#each Object.entries(a.c.byCash) as [c, m]}
-      <div class="caissier"><span class="g">{c}</span><b class="chiffre" class:dette={Number(m) > 0} class:recu={Number(m) < 0}>{DA(Number(m))}</b>
+      <div class="caissier"><div class="g"><span class="nom">{c}</span><b class="chiffre" class:dette={Number(m) > 0} class:recu={Number(m) < 0}>{DA(Number(m))}</b></div>
         {#if etat.permPay && eposDe(c)}
           {#if Number(m) > 0 && peutEncaisser()}<button class="btn secondaire petit" onclick={() => payerCaissier(c, 'encaisser')}>Encaisser</button>{/if}
           <button class="btn secondaire petit" onclick={() => payerCaissier(c)}>Payer</button>{/if}</div>
@@ -91,4 +91,7 @@
   .petit { min-height: 40px; }
   .caissier { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--bord); }
   .caissier:last-child { border-bottom: 0; }
+  .caissier .nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .caissier b { white-space: nowrap; }
+  .caissier .btn { flex: none; }
 </style>
