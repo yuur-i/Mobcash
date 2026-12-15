@@ -173,7 +173,8 @@ public class AutoActivity extends Activity {
         mark(permNotif, listeners != null && listeners.contains(new ComponentName(this, OtpListener.class).flattenToString()));
         mark(permAcc, MobcashAccessibility.ready());
         mark(permBat, ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName()));
-        fromPkg.setText(OtpListener.lastPkg.isEmpty() ? "" : "Dernier code lu depuis : " + OtpListener.lastPkg);
+        String seen = OtpListener.seenPkg.isEmpty() ? "" : "Dernière notification vue pendant la connexion : " + OtpListener.seenPkg + " (" + OtpListener.seenTitle + ")";
+        fromPkg.setText(OtpListener.lastPkg.isEmpty() ? seen : "Dernier code lu depuis : " + OtpListener.lastPkg + (seen.isEmpty() ? "" : "\n" + seen));
     }
 
     static String cap(String s) { return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }

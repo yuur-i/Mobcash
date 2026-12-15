@@ -16,7 +16,11 @@ import java.util.regex.Pattern;
 public class OtpListener extends NotificationListenerService {
     static final Pattern CODE = Pattern.compile("(?<!\\d)(\\d{4,8})(?!\\d)");
     static final Pattern WORD = Pattern.compile("(?i)code|otp|v[ée]rif|pin|код|парол|كود|رمز");
-    static volatile String lastPkg = "", lastTitle = "";
+    static volatile String lastPkg = "", lastTitle = "", seenPkg = "", seenTitle = "";
+
+    static String knownPkg(android.content.Context c) { return c.getSharedPreferences("mobcash_otp", MODE_PRIVATE).getString("pkg", "§"); }
+
+    static int countCodes(String t) { Matcher m = CODE.matcher(t); int n = 0; while (m.find()) n++; return n; }
 
     static boolean isReddy(String pkg, String text) {
         String p = pkg == null ? "" : pkg.toLowerCase();
@@ -44,14 +48,22 @@ public class OtpListener extends NotificationListenerService {
             if (getPackageName().equals(sbn.getPackageName())) return;
             Bundle ex = sbn.getNotification().extras;
             String t = text(ex);
-            boolean reddy = isReddy(sbn.getPackageName(), t);
+            boolean reddy = isReddy(sbn.getPackageName(), t) || sbn.getPackageName().equals(knownPkg(this));
             boolean waiting = Store.waitingCode();
-            if (!reddy && !(waiting && WORD.matcher(t).find())) return;
+            boolean ongoing = (sbn.getNotification().flags & Notification.FLAG_ONGOING_EVENT) != 0;
+            if (waiting && !ongoing) { seenPkg = sbn.getPackageName(); seenTitle = String.valueOf(ex.getCharSequence(Notification.EXTRA_TITLE)); }
+            // Pendant une connexion en cours (5 min max après l'envoi du mot de passe), on accepte aussi
+            // toute notification de message qui contient un seul nombre de 4 à 8 chiffres, même sans le mot « code ».
+            boolean lone = waiting && !ongoing && t.length() < 400 && countCodes(t) == 1;
+            if (!reddy && !(waiting && WORD.matcher(t).find()) && !lone) return;
             lastPkg = sbn.getPackageName(); lastTitle = String.valueOf(ex.getCharSequence(Notification.EXTRA_TITLE));
             String code = null;
             Matcher m = CODE.matcher(t);
             while (m.find()) code = m.group(1); // le dernier code du texte (le plus récent)
-            if (code != null) { Store.setCode(code); Store.status("code reçu (" + lastPkg + ")"); }
+            if (code != null) {
+                Store.setCode(code); Store.status("code reçu (" + lastPkg + "), envoi au site…");
+                getSharedPreferences("mobcash_otp", MODE_PRIVATE).edit().putString("pkg", lastPkg).apply(); // appli du code retenue
+            }
             else if (waiting) Store.status("notification de " + lastPkg + " sans code lisible (contenu masqué ?)");
         } catch (Exception ignored) {}
     }
