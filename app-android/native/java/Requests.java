@@ -28,6 +28,7 @@ import java.util.Set;
 public final class Requests {
     static final String CH = "mobcash_demandes";
     static final String BOT = SiteWeb.SB_URL + "/functions/v1/telegram-bot";
+    static volatile String lastError = "";
     private static final long FRESH_MS = 12L * 3600 * 1000; // plus vieux : seulement dans Moby
 
     static String http(Context c, String method, String query, JSONObject body) throws Exception {
@@ -78,7 +79,8 @@ public final class Requests {
             for (String id : seen) if (!now.contains(id)) nm.cancel(id.hashCode());
             p.edit().putStringSet("seen", now).apply();
         } catch (Exception e) {
-            Store.status("demandes Telegram : " + e.getMessage());
+            // Ne pas écraser l'état de connexion au site : on garde l'erreur à part (réseau lent, bot occupé…).
+            lastError = e.getClass().getSimpleName() + " " + e.getMessage();
         }
     }
 
