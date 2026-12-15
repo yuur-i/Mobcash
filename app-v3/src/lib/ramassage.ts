@@ -4,6 +4,9 @@ import { etat } from './etat.svelte';
 import { live, ecrire, uid } from './live.svelte';
 import { dayKey } from './core';
 
+/** Le ramassage est permis au propriétaire, et à l'opérateur qui a le droit « enc ». */
+export const peutEncaisser = () => etat.role === 'proprietaire' || !!Number(etat.perms.enc);
+
 export async function encaisser(agentId: string, caissier: string, m: number, note = 'Ramassage'): Promise<string> {
   const t = Date.now(), id = uid(), j = dayKey(t), proprio = etat.role === 'proprietaire';
   const ligne: Record<string, any> = { k: 'p', a: agentId, c: caissier, m, t, n: note, ...(proprio ? {} : { by: 's', col: etat.reglages.colName }), ...(etat.clos[j] ? { lc: 1 } : {}) };

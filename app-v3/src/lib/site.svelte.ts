@@ -310,7 +310,7 @@ export async function lireProfitPeriode(de: number, a: number) {
 
 /** Prépare en arrière-plan les rapports des périodes habituelles, pour qu'ils s'ouvrent sans attendre. */
 export async function prechargerRapports() {
-  if (!reel() || etat.role !== 'proprietaire') return;
+  if (!reel() || etat.role !== 'proprietaire' || document.hidden) return;
   const d = new Date(), t0 = new Date(d).setHours(0, 0, 0, 0), J = 86400000, now = Date.now();
   const debut = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), prec = new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime();
   const periodes: [number, number][] = [[t0 - 6 * J, now], [debut, now], [t0, now], [prec, debut - 1]];
@@ -324,8 +324,12 @@ export async function prechargerRapports() {
 }
 
 /** Détails d'un caissier (en ligne, login, compte, dernière opération) depuis la liste des EPOS du site. */
-export async function lireListeEpos() {
+let listeLue = 0;
+export async function lireListeEpos(forcer = false) {
   if (!reel() || etat.role !== 'proprietaire') return;
+  // La liste des EPOS change peu : une lecture par AutoMob toutes les 10 minutes suffit.
+  if (!forcer && Date.now() - listeLue < 600000) return;
+  listeLue = Date.now();
   try {
     const res = await demanderSite('read', { path: '/en/admin/report/cashboxlist', body: { fin_group_id: null, country_id: null, city_id: null, ref_id: null, kassa_id: null, teamId: null } }, 45000);
     const rows = Array.isArray(res?.data) ? res.data : [];

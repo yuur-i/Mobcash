@@ -2,7 +2,8 @@
   // Réglages du propriétaire : limites par compte gérant et par caissier, réglages de tournée.
   // Mêmes champs que la v2 : agents/<id> { lim, days, cl: { caissier: limite }, ovr, off }, own/cfg { tourMin, tourStart }.
   import { calcul, etat } from '../lib/etat.svelte';
-  import { live, ecrire } from '../lib/live.svelte';
+  import { live, ecrire, client } from '../lib/live.svelte';
+  import { onMount } from 'svelte';
   import { DA } from '../lib/format';
   import * as C from '../lib/core';
   const k = $derived(calcul());
@@ -16,6 +17,22 @@
     if (!e && live.mode !== 'pret') Object.assign(a, patch.cl ? { cl: { ...(a.cl || {}), ...patch.cl } } : patch);
     msg = e || quoi + ' enregistré.';
     setTimeout(() => (msg = ''), 2500);
+  }
+  // Accès des opérateurs (Salim…) : mêmes droits que la v2, enregistrés par set_operator.
+  const PERMS: [string, string][] = [['pay', 'Payer les caissiers sur le site (argent réel)'], ['enc', 'Encaisser en tournée (ramassage, carburant)'], ['det', 'Voir les dettes et les relevés'], ['val', 'Valider les dépôts'], ['ann', 'Annuler ses propres dépôts non validés'], ['rel', 'Envoyer un relevé à un agent'], ['rep', 'Voir les rapports']];
+  let ops = $state<{ uid: string; login: string; perms: Record<string, any> }[]>([]);
+  onMount(async () => {
+    if (live.mode !== 'pret') { ops = [{ uid: 'demo', login: 'salim', perms: { pay: 1, enc: 1, det: 0, val: 0 } }]; return; }
+    const r = await client().from('members').select('uid,login,perms,role');
+    if (!r.error) ops = (r.data || []).filter((m: any) => m.role === 'op').map((m: any) => ({ uid: m.uid, login: m.login, perms: m.perms || {} }));
+  });
+  async function droit(o: { uid: string; login: string; perms: Record<string, any> }, k: string, v: boolean) {
+    const perms = { ...o.perms, [k]: v ? 1 : 0 };
+    let e = '';
+    if (live.mode === 'pret') { const r = await client().rpc('set_operator', { p_uid: o.uid, p_login: o.login, p_perms: perms }); e = r.error ? 'Modification refusée.' : ''; }
+    if (!e) o.perms = perms;
+    msg = e || 'Droits de ' + (o.login || 'l’opérateur').split('@')[0] + ' enregistrés. Ils s’appliquent à sa prochaine ouverture.';
+    setTimeout(() => (msg = ''), 3000);
   }
   async function cfg(patch: any) {
     const e = live.mode === 'pret' ? await ecrire('own', 'cfg', patch) : '';
@@ -60,6 +77,16 @@
     {/each}
   </section>
 
+  <h2>Accès des opérateurs</h2>
+  {#each ops as o (o.uid)}
+    <section class="carte detail">
+      <b class="op">{(o.login || 'Opérateur').split('@')[0]}</b>
+      {#each PERMS as [cle, libelle] (cle)}
+        <label class="case"><input type="checkbox" checked={!!Number(o.perms[cle])} onchange={(e) => droit(o, cle, (e.currentTarget as HTMLInputElement).checked)} /> {libelle}</label>
+      {/each}
+    </section>
+  {:else}<p class="discret">Aucun opérateur.</p>{/each}
+
   <h2>Tournée</h2>
   <section class="carte detail">
     <label>Durée moyenne d'un arrêt (minutes)
@@ -79,6 +106,7 @@
   label { font-size: 13px; color: var(--encre-2); font-weight: 600; }
   .case { display: flex; gap: 10px; align-items: center; padding: 8px 0; color: var(--encre); font-weight: 500; font-size: 14px; }
   .case input { width: 20px; height: 20px; }
+  .op { padding: 12px 0 4px; font-size: 16px; text-transform: capitalize; }
   .sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; background: var(--action-doux); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }
   .toast { position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 20; background: var(--encre); color: var(--fond); padding: 12px 14px; border-radius: 12px; text-align: center; margin: 0; }
 </style>

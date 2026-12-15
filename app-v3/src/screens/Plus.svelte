@@ -4,9 +4,10 @@
   import { theme, appliquer, PALETTES } from '../lib/theme.svelte';
   import { aller } from '../lib/route.svelte';
   import { live, deconnecter, demo } from '../lib/live.svelte';
+  import { VERSION } from '../lib/version';
   const proprio = $derived(etat.role === 'proprietaire');
   const entrees = $derived(proprio
-    ? [['rapports', 'Rapports', 'Caissiers les plus performants et commission de chacun'], ['salim', 'Contrôle de Salim', 'Encaissé, espèces en main, remises, validations'], ['journal', 'Journal du jour', 'Tout ce qui s’est passé aujourd’hui'], ['caisse', 'Caisse', 'Trésorerie du mois, USDT, dépenses'], ['import', 'Import et rapprochement', 'Automatique avec AutoMob, ou fichiers CSV du site'], ['reglages', 'Réglages', 'Limites des comptes et caissiers, tournée'], ['saisie', 'Saisie manuelle', 'Dépôt ou paiement sans le site'], ['tournee', 'Tournée de Salim', 'Arrêts du jour et encaissements']]
+    ? [['rapports', 'Rapports', 'Caissiers les plus performants et commission de chacun'], ['salim', 'Contrôle de Salim', 'Encaissé, espèces en main, remises, validations'], ['journal', 'Journal du jour', 'Tout ce qui s’est passé aujourd’hui'], ['caisse', 'Caisse', 'Trésorerie du mois, USDT, dépenses'], ['import', 'Import et rapprochement', 'Automatique avec AutoMob, ou fichiers CSV du site'], ['reglages', 'Réglages', 'Limites, accès de Salim, tournée'], ['saisie', 'Saisie manuelle', 'Dépôt ou paiement sans le site'], ['tournee', 'Tournée de Salim', 'Arrêts du jour et encaissements']]
     : [['journal', 'Journal du jour', 'Vos opérations du jour'], ['saisie', 'Saisie manuelle', 'Dépôt ou encaissement sans le site']]);
   const MODES = [['auto', 'Auto'], ['clair', 'Clair'], ['sombre', 'Sombre']];
 </script>
@@ -30,7 +31,7 @@
 
 {#if proprio}
   <h2>Droits de Salim</h2>
-  <label class="carte bloc droit"><input type="checkbox" bind:checked={etat.permPay} disabled={live.mode === 'pret'} /> <span class="g"><b>Payer sur le site</b><small class="discret">{live.mode === 'pret' ? 'Se règle dans l’ancienne app, Réglages, accès de Salim' : 'Salim voit l’écran Payer, sans le solde du compte maître'}</small></span></label>
+  <label class="carte bloc droit"><input type="checkbox" bind:checked={etat.permPay} disabled={live.mode === 'pret'} /> <span class="g"><b>Payer sur le site</b><small class="discret">{live.mode === 'pret' ? 'Se règle dans Plus > Réglages > Accès des opérateurs' : 'Salim voit l’écran Payer, sans le solde du compte maître'}</small></span></label>
   {#if live.mode === 'demo'}
     <h2>Démo</h2>
     <button class="btn secondaire" onclick={() => (site.connecte = !site.connecte)}>Simuler {site.connecte ? 'une coupure du site' : 'le retour du site'}</button>
@@ -47,6 +48,7 @@
     <button class="btn principal" onclick={() => demo(false)}>Se connecter</button>
   {/if}
 </section>
+<p class="ancienne">Moby · version du {VERSION}</p>
 <a class="ancienne" href="../v2/">Ouvrir l'ancienne app (v2)</a>
 
 <style>

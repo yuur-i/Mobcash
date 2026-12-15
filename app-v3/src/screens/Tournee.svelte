@@ -3,7 +3,7 @@
   import { calcul, etat } from '../lib/etat.svelte';
   import { DA } from '../lib/format';
   import { dayKey } from '../lib/core';
-  import { encaisser as enregistrerRamassage, propositions } from '../lib/ramassage';
+  import { encaisser as enregistrerRamassage, propositions, peutEncaisser } from '../lib/ramassage';
   const k = $derived(calcul());
   const lien = $derived(mapsUrl(k.route.stops, etat.reglages.tourStart));
   // Caissiers gérés par ce compte gérant, avec ce que chacun doit (les caissiers sans dette restent visibles).
@@ -71,7 +71,7 @@
         <li>
           <div class="ligne">
             <span class="nom"><b>{c.n}</b><small class="discret">{c.d > 0 ? 'doit ' + DA(c.d) : 'à jour'}{recu ? ' · encaissé ' + DA(recu) + " aujourd'hui" : ''}</small></span>
-            <button class="btn petit" class:secondaire={ouvert !== cle(a.id, c.n)} class:principal={ouvert === cle(a.id, c.n)} onclick={() => ouvrir(a.id, c.n, c.d)}>Encaisser</button>
+            {#if peutEncaisser()}<button class="btn petit" class:secondaire={ouvert !== cle(a.id, c.n)} class:principal={ouvert === cle(a.id, c.n)} onclick={() => ouvrir(a.id, c.n, c.d)}>Encaisser</button>{/if}
           </div>
           {#if ouvert === cle(a.id, c.n)}
             <div class="form">

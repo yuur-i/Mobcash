@@ -4,7 +4,7 @@
   import { DA, heure } from '../lib/format';
   import { dayKey } from '../lib/core';
   import { empiler, depiler } from '../lib/retour';
-  import { encaisser, propositions } from '../lib/ramassage';
+  import { encaisser, propositions, peutEncaisser } from '../lib/ramassage';
 
   const k = $derived(calcul());
   type Item = { c: string; a: any; cm: string };
@@ -32,7 +32,11 @@
   let journalOuvert = $state(false);
   // Arrivée depuis la fiche d'un agent ou d'un caissier du site : caissier déjà choisi.
   $effect(() => {
-    if (etat.preCaissier) { const p = etat.preCaissier, x = caissiers.find(x => x.c === p) || caissiers.find(x => x.cm === p); etat.preCaissier = ''; if (x) choisir(x); }
+    if (etat.preCaissier) {
+      const p = etat.preCaissier, m = etat.preMode, x = caissiers.find(x => x.c === p) || caissiers.find(x => x.cm === p);
+      etat.preCaissier = ''; etat.preMode = '';
+      if (x) { choisir(x); if (m === 'encaisser' && x.a) { mode = 'encaisser'; saisie = reste(x) > 0 ? String(reste(x)) : ''; } }
+    }
   });
   let q = $state(''), saisie = $state(''), message = $state(''), envoi = $state(false), accord = $state(false), motif = $state('');
   const recherche = $derived(q ? frequents.filter(x => (x.c + ' ' + x.cm).toLowerCase().includes(q.toLowerCase())) : []);
@@ -54,7 +58,7 @@
   });
 
   const touche = (t: string) => {
-    message = ''; accord = false;
+    message = ''; accord = false; doublonOk = false;
     if (t === '⌫') saisie = saisie.slice(0, -1);
     else if (saisie === '' && t.startsWith('0')) return;
     else if (saisie.length + t.length <= 9) saisie += t;
@@ -63,6 +67,10 @@
   const fermerChoix = () => { if (choix) { choix = null; depiler(); } };
 
   let fait = $state('');
+  // Garde-fou : même caissier et même montant payés il y a moins de 15 min → deuxième appui pour confirmer.
+  let doublonOk = $state(false);
+  const doublon = $derived(choix && mode === 'payer' && montant > 0 ? site.paiements.find(p => !p.retrait && p.caissier === choix!.c && p.m === montant && p.statut !== 'erreur' && Date.now() - p.t < 15 * 60000) : undefined);
+  const vibrer = () => { try { navigator.vibrate?.(30); } catch (e) { /* pas de vibreur */ } };
   async function go() {
     if (!choix || !(montant > 0) || envoi) return;
     if (mode === 'encaisser') {
@@ -70,17 +78,18 @@
       envoi = true; const nom = court(choix), m = montant;
       message = await encaisser(choix.a.id, choix.cm, m);
       envoi = false;
-      if (!message) { saisie = ''; fermerChoix(); fait = DA(m) + ' encaissé chez ' + nom + '.'; setTimeout(() => (fait = ''), 5000); }
+      if (!message) { vibrer(); saisie = ''; fermerChoix(); fait = DA(m) + ' encaissé chez ' + nom + '.'; setTimeout(() => (fait = ''), 5000); }
       return;
     }
     if (verif.bloque || verif.accord) return;
+    if (doublon && !doublonOk) { doublonOk = true; return; }
     envoi = true;
     message = await payer(choix.c, montant, motif);
-    if (!message) { saisie = ''; fermerChoix(); accord = false; motif = ''; }
+    if (!message) { vibrer(); saisie = ''; fermerChoix(); accord = false; motif = ''; doublonOk = false; }
     envoi = false;
   }
   const libelle = $derived(!choix ? 'Choisissez un caissier' : !(montant > 0) ? 'Choisissez un montant' : envoi ? 'Envoi…'
-    : mode === 'encaisser' ? 'Encaissé ' + DA(montant) : 'Payer ' + DA(montant));
+    : mode === 'encaisser' ? 'Encaissé ' + DA(montant) : doublonOk && doublon ? 'Confirmer : payer encore ' + DA(montant) : 'Payer ' + DA(montant));
   const duJour = $derived(site.paiements.filter(p => p.t >= new Date().setHours(0, 0, 0, 0)));
 </script>
 
@@ -104,7 +113,7 @@
     </div>
     <button class="btn secondaire" onclick={fermerChoix}>Changer</button>
   </section>
-  {#if choix.a}
+  {#if choix.a && peutEncaisser()}
     <div class="modes" role="tablist">
       <button role="tab" aria-selected={mode === 'payer'} class:actif={mode === 'payer'} onclick={() => { mode = 'payer'; saisie = ''; message = ''; }}>Payer sur le site</button>
       <button role="tab" aria-selected={mode === 'encaisser'} class:actif={mode === 'encaisser'} onclick={() => { mode = 'encaisser'; saisie = reste(choix!) > 0 ? String(reste(choix!)) : ''; message = ''; }}>Encaisser (ramassage)</button>
@@ -112,6 +121,7 @@
   {/if}
 
   <div class="montant chiffre" class:vide={!saisie}>{DA(montant)}</div>
+  {#if doublon}<p class="alerte">Déjà payé {DA(montant)} à ce caissier à {heure(doublon.t)}. Appuyez deux fois pour payer encore.</p>{/if}
   {#if mode === 'payer' && montant > PLAFOND}<p class="alerte">Au-dessus du plafond de {DA(PLAFOND)} : le site refusera.</p>{/if}
   {#if verif.bloque}<p class="alerte">{verif.bloque}</p>{/if}
   {#if verif.accord}<p class="alerte">{verif.accord} <button class="btn secondaire" onclick={() => (accord = true)}>Accepter le dépassement</button></p>{/if}
