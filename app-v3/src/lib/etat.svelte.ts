@@ -4,7 +4,7 @@ import * as X from './exemple';
 
 export const etat = $state({
   agents: X.agents, depots: X.depots, paiements: X.paiements, tresorerie: X.tresorerie, promesses: X.promesses,
-  reglages: X.reglages, role: 'proprietaire' as 'proprietaire' | 'operateur', valides: new Set<string>(), preCaissier: '', permPay: true
+  reglages: X.reglages, role: 'proprietaire' as 'proprietaire' | 'operateur', valides: new Set<string>(), preCaissier: '', ficheEpos: '', permPay: true
 });
 
 /** Droit de payer sur le site : adem, ou Salim avec perms.pay=1 (can_pay_site() en base). */
