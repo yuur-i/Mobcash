@@ -4,7 +4,7 @@
   import * as C from '../lib/core';
   import { etat } from '../lib/etat.svelte';
   import { site, relier, lireProfitPeriode } from '../lib/site.svelte';
-  import { live } from '../lib/live.svelte';
+  import { live, ecrire } from '../lib/live.svelte';
   import { DA } from '../lib/format';
 
   const J = 86400000;
@@ -16,10 +16,21 @@
     ['mois', 'Ce mois', new Date(auj.getFullYear(), auj.getMonth(), 1).getTime(), Date.now()],
     ['prec', 'Mois dernier', new Date(auj.getFullYear(), auj.getMonth() - 1, 1).getTime(), new Date(auj.getFullYear(), auj.getMonth(), 1).getTime() - 1]
   ];
-  let periode = $state('7');
+  let periode = $state('mois');
   const p = $derived(PERIODES.find(x => x[0] === periode)!);
-  const TRIS = [['commission', 'Commission'], ['depIn', 'Dépôts joueurs'], ['net', 'Net joueurs'], ['recharge', 'Rechargé']] as const;
-  let tri = $state<'commission' | 'depIn' | 'net' | 'recharge'>('commission');
+  const TRIS = [['part', 'Ma part'], ['commission', 'Commission'], ['depIn', 'Dépôts joueurs'], ['net', 'Net joueurs'], ['recharge', 'Rechargé']] as const;
+  let tri = $state<'part' | 'commission' | 'depIn' | 'net' | 'recharge'>('part');
+
+  // Commission d'un caissier sur le mois : 5 % de ses dépôts + 2 % de ses retraits.
+  // Ma part = 10 à 20 % de cette commission, taux réglé par caissier (own/cfg taux), 20 % par défaut.
+  const TAUX = [10, 12, 15, 18, 20];
+  const tauxDe = (nom: string) => { const t = Number(etat.reglages.taux?.[nom]); return t >= 1 && t <= 100 ? t : 20; };
+  let tauxMsg = $state('');
+  async function changerTaux(nom: string, t: number) {
+    const patch = { taux: { [nom]: t } };
+    if (live.mode === 'pret') tauxMsg = await ecrire('own', 'cfg', patch);
+    else etat.reglages = { ...etat.reglages, taux: { ...(etat.reglages.taux || {}), [nom]: t } };
+  }
 
   const reel = $derived(live.mode === 'pret');
   $effect(() => { if (reel && etat.role === 'proprietaire') lireProfitPeriode(p[2], p[3]); });
@@ -29,10 +40,11 @@
   const lignes = $derived(site.profit.map(x => {
     const mc = relier(x.caissier) || relier(site.epos.find(e => e.n.replace(/^.*? - /, '') === x.caissier.replace(/^.*? - /, ''))?.n || '');
     const recharge = mc ? etat.depots.filter(d => !d.x && d.c === mc.c && d.a === mc.a.id && d.t >= p[2] && d.t <= p[3]).reduce((s, d) => s + d.m, 0) : 0;
-    const depIn = Math.round(x.depIn * facteur), depOut = Math.round(x.depOut * facteur), commission = Math.round(x.commission * facteur);
-    return { nom: x.caissier.replace(/^.*? - /, ''), depIn, depOut, net: depIn - depOut, commission, recharge };
+    const depIn = Math.round(x.depIn * facteur), depOut = Math.round(x.depOut * facteur), commission = Math.round(depIn * 0.05 + depOut * 0.02);
+    const nom = x.caissier.replace(/^.*? - /, ''), taux = tauxDe(nom);
+    return { nom, depIn, depOut, net: depIn - depOut, commission, taux, part: Math.round(commission * taux / 100), recharge };
   }).sort((a, b) => b[tri] - a[tri]));
-  const tot = (k: 'depIn' | 'depOut' | 'commission' | 'recharge' | 'net') => lignes.reduce((s, x) => s + x[k], 0);
+  const tot = (k: 'depIn' | 'depOut' | 'commission' | 'part' | 'recharge' | 'net') => lignes.reduce((s, x) => s + x[k], 0);
   const max = $derived(Math.max(1, ...lignes.map(x => Math.abs(x[tri]))));
   const actifs = $derived(lignes.filter(x => x.depIn > 0).length);
 
@@ -41,7 +53,7 @@
     : Array.from({ length: Math.min(31, Math.max(1, Math.round((p[3] - p[2]) / J))) }, (_, i) => ({ j: C.dayKey(p[2] + i * J), depIn: 0, commission: Math.round(tot('commission') / Math.max(1, Math.round((p[3] - p[2]) / J)) * (0.7 + ((i * 37) % 60) / 100)) })));
   const maxJ = $derived(Math.max(1, ...parJour.map(x => x.commission)));
   function exporter() {
-    const l = [['Caissier', 'Dépôts joueurs', 'Retraits joueurs', 'Net', 'Commission', 'Rechargé par Moby'], ...lignes.map(x => [x.nom, x.depIn, x.depOut, x.net, x.commission, x.recharge])];
+    const l = [['Caissier', 'Dépôts', 'Retraits', 'Net', 'Commission (5 % + 2 %)', 'Taux', 'Ma part', 'Rechargé par Moby'], ...lignes.map(x => [x.nom, x.depIn, x.depOut, x.net, x.commission, x.taux + ' %', x.part, x.recharge])];
     const csv = '﻿' + l.map(r => r.join(';')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -56,7 +68,8 @@
   <div class="filtres">{#each PERIODES as [v, t]}<button class="puce" aria-pressed={periode === v} onclick={() => (periode = v)}>{t}</button>{/each}</div>
 
   <section class="carte total">
-    <small>Commission totale</small><b class="chiffre gros recu">{DA(tot('commission'))}</b>
+    <small>Ma part ({p[1].toLowerCase()})</small><b class="chiffre gros recu">{DA(tot('part'))}</b>
+    <small>sur {DA(tot('commission'))} de commission des caissiers</small>
     <div class="trois">
       <span><small>Dépôts joueurs</small><b class="chiffre">{DA(tot('depIn'))}</b></span>
       <span><small>Retraits joueurs</small><b class="chiffre">{DA(tot('depOut'))}</b></span>
@@ -82,7 +95,11 @@
       <div class="rang">
         <span class="num" class:podium={i < 3}>{i + 1}</span>
         <span class="g">
-          <span class="haut"><b>{x.nom}</b><b class="chiffre recu">{DA(x.commission)}</b></span>
+          <span class="haut"><b>{x.nom}</b><b class="chiffre recu">{DA(x.part)}</b></span>
+          <span class="taux"><small class="discret">commission {DA(x.commission)} · ma part</small>
+            <select aria-label="Taux de {x.nom}" value={x.taux} onchange={e => changerTaux(x.nom, +e.currentTarget.value)}>
+              {#each (TAUX.includes(x.taux) ? TAUX : [...TAUX, x.taux].sort((a, b) => a - b)) as t}<option value={t}>{t} %</option>{/each}
+            </select></span>
           <span class="barre"><span style="width:{Math.max(2, (Math.abs(x[tri]) / max) * 100)}%"></span></span>
           <small class="discret">dépôts {DA(x.depIn)} · retraits {DA(x.depOut)} · net {DA(x.net)}{x.recharge ? ' · rechargé ' + DA(x.recharge) : ''}</small>
         </span>
@@ -90,11 +107,14 @@
     {:else}<p class="discret">{site.profitCharge ? '' : 'Aucune donnée pour cette période.'}</p>{/each}
     {#if site.profitCharge}<p class="note discret">Lecture du rapport sur le site par AutoMob…</p>{/if}
     {#if site.profitErreur}<p class="note rouge">{site.profitErreur}</p>{/if}
-    <p class="note discret">{site.profitReel ? 'Profit report du site.' : 'Données d’exemple.'} Commission = 5 % des dépôts joueurs moins 2 % des retraits. « Rechargé » = ce que Moby a payé à ce caissier sur la période.</p>
+    {#if tauxMsg}<p class="note rouge">{tauxMsg}</p>{/if}
+    <p class="note discret">{site.profitReel ? 'Profit report du site.' : 'Données d’exemple.'} Commission d'un caissier = 5 % de ses dépôts + 2 % de ses retraits, du 1er à la fin du mois. Ma part = 10 à 20 % de cette commission, selon le taux choisi pour chaque caissier. « Rechargé » = ce que Moby a payé à ce caissier sur la période.</p>
   </section>
 {/if}
 
 <style>
+  .taux { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; }
+  .taux select { min-height: 32px; border-radius: 10px; border: 1px solid var(--bord); background: var(--surface); color: var(--encre); padding: 0 8px; font-weight: 600; }
   .filtres { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 4px; }
   .total { padding: 16px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 2px; }
   .total small, .trois small { font-size: 12px; color: var(--encre-2); }
