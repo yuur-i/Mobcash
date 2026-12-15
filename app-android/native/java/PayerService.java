@@ -42,7 +42,7 @@ public class PayerService extends Service {
         Notification n = note("Payeur actif sur managment.io");
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
-        running = true;
+        running = true; self = this;
         site = new SiteWeb(this, new WebView(this), true, this::onEvent);
         site.home();
         h.postDelayed(watch, 1000);
@@ -51,7 +51,7 @@ public class PayerService extends Service {
     @Override public int onStartCommand(Intent i, int f, int id) { return START_STICKY; }
 
     @Override public void onDestroy() {
-        running = false; h.removeCallbacksAndMessages(null);
+        running = false; self = null; Store.waitingCode(false); h.removeCallbacksAndMessages(null);
         if (site != null) site.web.destroy();
         Store.status("arrêté");
         super.onDestroy();
@@ -65,6 +65,14 @@ public class PayerService extends Service {
     }
     void notifyText(String t) { getSystemService(NotificationManager.class).notify(1, note(t)); }
 
+    /** Code tapé à la main dans l'écran Mobcash Auto. */
+    static volatile PayerService self;
+    public static void manualCode(String code) {
+        Store.setCode(code);
+        PayerService s = self;
+        if (s != null && s.codeWaitSince == 0) { s.site.fillCode(code); Store.status("code envoyé au site"); }
+    }
+
     void onEvent(String ev) {
         if (ev.equals("DECONNECTE")) {
             long now = System.currentTimeMillis();
@@ -74,9 +82,10 @@ public class PayerService extends Service {
             notifyText("Reconnexion au site…");
             site.home(); // le site renvoie vers sa page de connexion
         } else if (ev.equals("LOGIN_SENT")) {
-            codeWaitSince = System.currentTimeMillis() - 2000; reddyOpened = false;
+            codeWaitSince = System.currentTimeMillis() - 2000; reddyOpened = false; Store.waitingCode(true);
         } else if (ev.equals("NEED_CODE")) {
             if (codeWaitSince == 0) codeWaitSince = System.currentTimeMillis() - 60000;
+            Store.waitingCode(true);
         } else if (ev.startsWith("PAID:")) {
             notifyText("Payé " + ev.substring(5));
         }
@@ -89,15 +98,15 @@ public class PayerService extends Service {
                 String code = Store.codeSince(codeWaitSince);
                 long waited = System.currentTimeMillis() - codeWaitSince;
                 if (code != null) {
-                    codeWaitSince = 0;
+                    codeWaitSince = 0; Store.waitingCode(false);
                     site.fillCode(code);
                     notifyText("Code Reddy collé, connexion…");
                 } else if (!reddyOpened && waited > 15000 && MobcashAccessibility.ready()) {
                     reddyOpened = true; // pas de notification : on ouvre Reddy et on lit l'écran
                     MobcashAccessibility.fetchCodeFromReddy();
-                } else if (waited > 120000) {
-                    codeWaitSince = 0;
-                    Store.status("pas de code Reddy reçu en 2 min : ouvre « Voir le site » pour te connecter");
+                } else if (waited > 300000) {
+                    codeWaitSince = 0; Store.waitingCode(false);
+                    Store.status("pas de code reçu en 5 min : tape le code dans « Code reçu » ou connecte-toi avec « Voir le site »");
                     notifyText("Connexion à faire à la main");
                 }
             }
