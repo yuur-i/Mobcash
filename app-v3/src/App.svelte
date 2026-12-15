@@ -18,6 +18,7 @@
   import { live, demarrer } from './lib/live.svelte';
   import { lireEtat, lireHistorique, viderDemo } from './lib/site.svelte';
   import { onMount } from 'svelte';
+  import { onglets, ongletDe, balayage, balayable } from './lib/onglets';
 
   onMount(() => { demarrer(); });
   // Après une connexion faite depuis l'écran de connexion.
@@ -27,6 +28,30 @@
   appliquer();
   const page = $derived(!route.page || (route.page === 'payer' && !peutPayer()) || (route.page === 'site' && etat.role !== 'proprietaire') ? 'accueil' : route.page);
   const titres: Record<string, string> = { accueil: 'Moby', site: 'Site managment', payer: 'Payer', dettes: 'Dettes', journal: "Journal du jour", plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse' };
+  // Balayer à gauche ou à droite passe à l'onglet voisin (même ordre que la barre du bas).
+  let depart: { x: number; y: number; t: number } | null = null;
+  let sens = $state(0);
+  function debut(e: TouchEvent) {
+    const t = e.touches[0];
+    depart = e.touches.length === 1 && balayable(e.target) ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+  }
+  function fin(e: TouchEvent) {
+    if (!depart) return;
+    const t = e.changedTouches[0], d = balayage(t.clientX - depart.x, t.clientY - depart.y, Date.now() - depart.t);
+    depart = null;
+    if (!d) return;
+    const liste = onglets(etat.role, peutPayer()).map(o => o.p as string);
+    const i = liste.indexOf(ongletDe(page, etat.role)), j = i - d;
+    if (i < 0 || j < 0 || j >= liste.length) return;
+    allerOnglet(liste[j]);
+  }
+  // L'écran arrive du côté de l'onglet choisi, que ce soit par balayage ou par la barre.
+  function allerOnglet(p: string) {
+    const liste = onglets(etat.role, peutPayer()).map(o => o.p as string);
+    sens = Math.sign(liste.indexOf(p) - liste.indexOf(ongletDe(page, etat.role)));
+    aller(p);
+    setTimeout(() => (sens = 0), 300);
+  }
   const minutes = $derived(Math.max(1, Math.round((Date.now() - site.depuis) / 60000)));
 </script>
 
@@ -49,7 +74,8 @@
     </button>
   {:else if live.charge}<span class="discret">Chargement…</span>{/if}
 </header>
-<main>
+<main ontouchstart={debut} ontouchend={fin} ontouchcancel={() => (depart = null)}>
+  {#key page}<div class="vue" class:depuis-droite={sens > 0} class:depuis-gauche={sens < 0}>
   {#if page === 'accueil'}<Accueil />
   {:else if page === 'site'}<Site />
   {:else if page === 'payer'}<Payer />
@@ -60,8 +86,9 @@
   {:else if page === 'tournee'}<Tournee />
   {:else if page === 'caisse' && etat.role === 'proprietaire'}<Caisse />
   {:else}<Accueil />{/if}
+  </div>{/key}
 </main>
-<Nav {page} {aller} role={etat.role} paye={peutPayer()} />
+<Nav {page} aller={allerOnglet} role={etat.role} paye={peutPayer()} />
 {/if}
 
 <style>
@@ -72,5 +99,12 @@
   .point { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; max-width: 760px; margin: 0 auto; }
   h1 { font-size: 26px; }
+  main { touch-action: pan-y; min-height: 70vh; }
+  .vue { animation: entree .22s ease-out; }
+  .vue.depuis-droite { animation-name: droite; } .vue.depuis-gauche { animation-name: gauche; }
+  @keyframes entree { from { opacity: 0; } }
+  @keyframes droite { from { opacity: .3; transform: translateX(36px); } }
+  @keyframes gauche { from { opacity: .3; transform: translateX(-36px); } }
+  @media (prefers-reduced-motion: reduce) { .vue { animation: none !important; } }
   main { max-width: 760px; margin: 0 auto; padding: 8px 16px calc(96px + env(safe-area-inset-bottom)); }
 </style>

@@ -61,11 +61,11 @@
       <p class="note discret">L'argent revient sur le compte maître. Ce retrait ne change pas les dettes des agents.</p>
       <input class="recherche" inputmode="numeric" placeholder="Montant en DA" value={retrait} oninput={(e) => { retrait = (e.currentTarget as HTMLInputElement).value.replace(/\D/g, ''); confirmer = false; msgRetrait = ''; }} />
       {#if !confirmer}
-        <button class="btn plein" disabled={!(Number(retrait) > 0)} onclick={() => (confirmer = true)}>Retirer {retrait ? DA(Number(retrait)) : ''}</button>
+        <button class="btn plein danger" disabled={!(Number(retrait) > 0)} onclick={() => (confirmer = true)}>Retirer {retrait ? DA(Number(retrait)) : ''}</button>
       {:else}
         <p class="alerte-r">Retirer {DA(Number(retrait))} de {fiche.n} ? L'argent revient sur le compte maître.</p>
         <div class="deux-btn"><button class="btn" onclick={() => (confirmer = false)}>Annuler</button>
-          <button class="btn principal" disabled={envoiR} onclick={() => faireRetrait(fiche.n)}>Confirmer le retrait</button></div>
+          <button class="btn danger" disabled={envoiR} onclick={() => faireRetrait(fiche.n)}>Confirmer le retrait</button></div>
       {/if}
       {#if msgRetrait}<p class="note">{msgRetrait}</p>{/if}
     </section>

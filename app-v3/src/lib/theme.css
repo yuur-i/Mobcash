@@ -71,3 +71,27 @@ html:root[data-palette='nuit'] {
 :root { --heros: linear-gradient(135deg, #0F766E, #115E59); --rayon: 16px; }
 .carte { border-radius: var(--rayon); }
 .btn { border-radius: 14px; }
+
+/* ---------- Encadrés et boutons (v2 du style) ---------- */
+:root { --ombre: 0 1px 2px rgba(17, 24, 39, .04), 0 6px 18px rgba(17, 24, 39, .06); --ombre-forte: 0 2px 4px rgba(17, 24, 39, .06), 0 12px 28px rgba(17, 24, 39, .10); }
+:root[data-theme='sombre'], html:root[data-palette='nuit'] { --ombre: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 6px 18px rgba(0, 0, 0, .35); --ombre-forte: 0 12px 28px rgba(0, 0, 0, .5); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='clair']) { --ombre: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 6px 18px rgba(0, 0, 0, .35); --ombre-forte: 0 12px 28px rgba(0, 0, 0, .5); } }
+
+.carte { border: 1px solid color-mix(in srgb, var(--bord) 80%, transparent); box-shadow: var(--ombre); transition: transform .15s, box-shadow .15s; }
+button.carte, a.carte, .carte[role='button'] { cursor: pointer; text-align: start; }
+button.carte:active, a.carte:active, .carte[role='button']:active { transform: scale(.985); box-shadow: none; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 14px; letter-spacing: .01em;
+       transition: transform .12s, filter .15s, box-shadow .15s, background .15s; -webkit-user-select: none; user-select: none; }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn:focus-visible, .puce:focus-visible, button.carte:focus-visible { outline: 3px solid color-mix(in srgb, var(--action) 45%, transparent); outline-offset: 2px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+.btn.principal { background: var(--heros, var(--action)); border-color: transparent; color: #fff;
+                 box-shadow: 0 6px 16px color-mix(in srgb, var(--action) 35%, transparent); }
+.btn.principal:hover:not(:disabled) { filter: brightness(1.06); }
+.btn.secondaire { background: var(--action-doux); border-color: transparent; color: var(--action); }
+.btn.danger { background: var(--rouge-doux); border-color: transparent; color: var(--rouge); }
+.btn.petit { min-height: 40px; padding: 0 14px; font-size: 14px; border-radius: 12px; }
+.puce { transition: transform .12s, background .15s; }
+.puce:active { transform: scale(.95); }
+.badge { padding: 3px 10px; letter-spacing: .01em; }
