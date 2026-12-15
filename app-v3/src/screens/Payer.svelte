@@ -4,6 +4,7 @@
   import { DA, heure } from '../lib/format';
   import { dayKey } from '../lib/core';
   import { empiler, depiler } from '../lib/retour';
+  import { encaisser, propositions } from '../lib/ramassage';
 
   const k = $derived(calcul());
   type Item = { c: string; a: any; cm: string };
@@ -26,6 +27,9 @@
   function court(x: Item) { return x.cm || x.c.replace(/^.*? - /, ''); }
 
   let choix = $state<Item | null>(null);
+  // Deux actions sur un caissier : payer sur le site (dépôt) ou encaisser ses espèces (ramassage).
+  let mode = $state<'payer' | 'encaisser'>('payer');
+  let journalOuvert = $state(false);
   // Arrivée depuis la fiche d'un agent ou d'un caissier du site : caissier déjà choisi.
   $effect(() => {
     if (etat.preCaissier) { const p = etat.preCaissier, x = caissiers.find(x => x.c === p) || caissiers.find(x => x.cm === p); etat.preCaissier = ''; if (x) choisir(x); }
@@ -33,12 +37,13 @@
   let q = $state(''), saisie = $state(''), message = $state(''), envoi = $state(false), accord = $state(false), motif = $state('');
   const recherche = $derived(q ? frequents.filter(x => (x.c + ' ' + x.cm).toLowerCase().includes(q.toLowerCase())) : []);
   const montant = $derived(Number(saisie || 0));
-  const verif = $derived(choix && montant > 0 ? controle(choix.a, choix.cm, montant, accord, motif) : { bloque: '' } as { bloque: string; accord?: string });
+  const verif = $derived(choix && montant > 0 && mode === 'payer' ? controle(choix.a, choix.cm, montant, accord, motif) : { bloque: '' } as { bloque: string; accord?: string });
   const closAujourdhui = $derived(!!etat.clos[dayKey(Date.now())] && etat.role === 'proprietaire');
 
   const ROND = [50000, 100000, 200000, 300000, 500000, 1000000];
   const suggestions = $derived.by(() => {
     if (!choix) return ROND;
+    if (mode === 'encaisser') { const d = reste(choix); return d > 0 ? propositions(d) : ROND.slice(0, 3); }
     // Un paiement sur le site est un dépôt : il augmente la dette de l'agent. On propose donc ses montants habituels, pas son reste dû.
     const out: number[] = [];
     const freq = new Map<number, number>();
@@ -54,18 +59,28 @@
     else if (saisie === '' && t.startsWith('0')) return;
     else if (saisie.length + t.length <= 9) saisie += t;
   };
-  const choisir = (x: Item) => { if (!choix) empiler(() => (choix = null)); choix = x; q = ''; saisie = ''; message = ''; accord = false; motif = ''; };
+  const choisir = (x: Item) => { if (!choix) empiler(() => (choix = null)); choix = x; mode = 'payer'; q = ''; saisie = ''; message = ''; accord = false; motif = ''; };
   const fermerChoix = () => { if (choix) { choix = null; depiler(); } };
 
+  let fait = $state('');
   async function go() {
-    if (!choix || !(montant > 0) || envoi || verif.bloque || verif.accord) return;
+    if (!choix || !(montant > 0) || envoi) return;
+    if (mode === 'encaisser') {
+      if (!choix.a) return;
+      envoi = true; const nom = court(choix), m = montant;
+      message = await encaisser(choix.a.id, choix.cm, m);
+      envoi = false;
+      if (!message) { saisie = ''; fermerChoix(); fait = DA(m) + ' encaissé chez ' + nom + '.'; setTimeout(() => (fait = ''), 5000); }
+      return;
+    }
+    if (verif.bloque || verif.accord) return;
     envoi = true;
     message = await payer(choix.c, montant, motif);
     if (!message) { saisie = ''; fermerChoix(); accord = false; motif = ''; }
     envoi = false;
   }
   const libelle = $derived(!choix ? 'Choisissez un caissier' : !(montant > 0) ? 'Choisissez un montant' : envoi ? 'Envoi…'
-    : 'Payer ' + DA(montant) + ' à ' + choix.c);
+    : mode === 'encaisser' ? 'Encaissé ' + DA(montant) : 'Payer ' + DA(montant));
   const duJour = $derived(site.paiements.filter(p => p.t >= new Date().setHours(0, 0, 0, 0)));
 </script>
 
@@ -89,17 +104,24 @@
     </div>
     <button class="btn secondaire" onclick={fermerChoix}>Changer</button>
   </section>
+  {#if choix.a}
+    <div class="modes" role="tablist">
+      <button role="tab" aria-selected={mode === 'payer'} class:actif={mode === 'payer'} onclick={() => { mode = 'payer'; saisie = ''; message = ''; }}>Payer sur le site</button>
+      <button role="tab" aria-selected={mode === 'encaisser'} class:actif={mode === 'encaisser'} onclick={() => { mode = 'encaisser'; saisie = reste(choix!) > 0 ? String(reste(choix!)) : ''; message = ''; }}>Encaisser (ramassage)</button>
+    </div>
+  {/if}
 
   <div class="montant chiffre" class:vide={!saisie}>{DA(montant)}</div>
-  {#if montant > PLAFOND}<p class="alerte">Au-dessus du plafond de {DA(PLAFOND)} : le site refusera.</p>{/if}
+  {#if mode === 'payer' && montant > PLAFOND}<p class="alerte">Au-dessus du plafond de {DA(PLAFOND)} : le site refusera.</p>{/if}
   {#if verif.bloque}<p class="alerte">{verif.bloque}</p>{/if}
   {#if verif.accord}<p class="alerte">{verif.accord} <button class="btn secondaire" onclick={() => (accord = true)}>Accepter le dépassement</button></p>{/if}
   {#if closAujourdhui}<input class="recherche" placeholder="Journée clôturée : motif du paiement" bind:value={motif} />{/if}
-  {#if !site.connecte}<p class="discret centre">managment.io n'est pas connecté : le paiement partira dès sa reconnexion.</p>{/if}
+  {#if mode === 'encaisser'}<p class="discret centre">Espèces reçues · rien n'est envoyé au site</p>
+  {:else if !site.connecte}<p class="discret centre">managment.io n'est pas connecté : le paiement partira dès sa reconnexion.</p>{/if}
 
   <div class="suggestions" aria-label="Montants suggérés">
-    {#each suggestions as m (m)}
-      <button class="puce" aria-pressed={montant === m} onclick={() => { saisie = String(m); message = ''; }}>{DA(m)}</button>
+    {#each suggestions.slice(0, 6) as m (m)}
+      <button class="puce" aria-pressed={montant === m} onclick={() => { saisie = String(m); message = ''; }}>{mode === 'encaisser' && choix && m === reste(choix) ? 'Tout ' : ''}{DA(m)}</button>
     {/each}
   </div>
 
@@ -108,12 +130,20 @@
       <button class="btn" aria-label={t === '⌫' ? 'Effacer un chiffre' : t} onclick={() => touche(t)}>{t}</button>
     {/each}
   </div>
+  {#if message}<p class="alerte" role="alert">{message}</p>{/if}
+  <!-- Bouton juste sous le clavier : toujours visible sans descendre. -->
+  <button class="btn principal geant" class:encaisse={mode === 'encaisser'} class:hors={mode === 'payer' && !site.connecte}
+    disabled={!(montant > 0) || envoi || (mode === 'payer' && (montant > PLAFOND || !!verif.bloque || !!verif.accord))} onclick={go}>{libelle}</button>
 {/if}
 
-{#if message}<p class="alerte" role="alert">{message}</p>{/if}
+{#if !choix && message}<p class="alerte" role="alert">{message}</p>{/if}
+{#if fait}<p class="ok-msg" role="status">✓ {fait}</p>{/if}
 
 <section class="carte bloc">
-  <h2>Paiements du jour</h2>
+  <button class="tete-j" aria-expanded={!choix || journalOuvert} onclick={() => (journalOuvert = !journalOuvert)}>
+    <h2>Paiements du jour · {duJour.length}</h2>{#if choix}<span class="discret">{journalOuvert ? 'Masquer' : 'Afficher'}</span>{/if}
+  </button>
+  {#if !choix || journalOuvert}
   {#each duJour as p (p.id)}
     <div class="ligne">
       <span class="g"><b>{p.retrait ? 'Retrait · ' : ''}{p.caissier}</b><small class="discret">{heure(p.t)}{p.ref ? ' · ' + p.ref : ''}{p.err ? ' · ' + p.err : ''}</small></span>
@@ -123,14 +153,8 @@
       {/if}
     </div>
   {:else}<p class="discret">Aucun paiement aujourd'hui. Touchez un caissier pour commencer.</p>{/each}
+  {/if}
 </section>
-
-{#if choix}
-  <div class="place" aria-hidden="true"></div>
-  <div class="barre">
-    <button class="btn principal geant" class:hors={!site.connecte} disabled={!(montant > 0) || envoi || montant > PLAFOND || !!verif.bloque || !!verif.accord} onclick={go}>{libelle}</button>
-  </div>
-{/if}
 
 <style>
   .tuiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
@@ -147,10 +171,11 @@
   .nom { font-size: 19px; }
   .montant { font-size: 40px; font-weight: 800; text-align: center; margin: 14px 0 8px; }
   .montant.vide { color: var(--encre-2); }
-  .suggestions { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 8px; }
+  .suggestions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+  .suggestions .puce { justify-content: center; }
   .suggestions .puce { min-height: 44px; font-size: 15px; }
   .pave { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .pave .btn { min-height: 56px; font-size: 22px; }
+  .pave .btn { min-height: 52px; font-size: 22px; }
   .bloc { padding: 14px 16px; margin: 14px 0; }
   .ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--bord); }
   .ligne:last-child { border-bottom: 0; }
@@ -158,9 +183,14 @@
   .petit { min-height: 40px; width: 100%; }
   .centre { text-align: center; font-size: 13px; }
   .alerte { color: var(--rouge); font-weight: 600; text-align: center; }
-  .barre { position: fixed; inset-inline: 0; bottom: calc(68px + env(safe-area-inset-bottom)); padding: 8px 16px; background: linear-gradient(transparent, var(--fond) 30%); z-index: 9; }
-  .place { height: 72px; }
-  .geant { width: 100%; max-width: 728px; display: block; margin: 0 auto; min-height: 60px; font-size: 18px; }
+  .geant { width: 100%; display: flex; margin: 12px 0 0; min-height: 60px; font-size: 19px; }
+  .geant.encaisse { background: var(--ok); box-shadow: none; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-top: 10px; border-radius: 14px; background: var(--surface); border: 1px solid var(--bord); }
+  .modes button { min-height: 42px; border: 0; border-radius: 10px; background: transparent; font-weight: 600; font-size: 14px; color: var(--encre-2); cursor: pointer; }
+  .modes button.actif { background: var(--action-doux); color: var(--action); }
+  .tete-j { display: flex; justify-content: space-between; align-items: center; width: 100%; background: none; border: 0; padding: 0; cursor: pointer; text-align: start; color: inherit; }
+  .tete-j h2 { margin: 0; }
+  .ok-msg { background: var(--action-doux); color: var(--action); border-radius: 12px; padding: 10px 14px; font-weight: 600; margin: 12px 0 0; }
   .geant:disabled { opacity: .45; }
   .geant.hors { background: var(--encre-2); border-color: var(--encre-2); }
 </style>

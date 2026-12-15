@@ -3,7 +3,7 @@
   import { calcul, etat } from '../lib/etat.svelte';
   import { DA } from '../lib/format';
   import { dayKey } from '../lib/core';
-  import { live, ecrire, uid } from '../lib/live.svelte';
+  import { encaisser as enregistrerRamassage, propositions } from '../lib/ramassage';
   const k = $derived(calcul());
   const lien = $derived(mapsUrl(k.route.stops, etat.reglages.tourStart));
   // Caissiers gérés par ce compte gérant, avec ce que chacun doit (les caissiers sans dette restent visibles).
@@ -22,16 +22,10 @@
   let ouvert = $state(''), montant = $state(''), envoi = $state(false), msg = $state(''), erreur = $state('');
   const cle = (a: string, c: string) => a + '|' + c;
   function ouvrir(a: string, c: string, d: number) { const x = cle(a, c); ouvert = ouvert === x ? '' : x; montant = d > 0 ? String(d) : ''; erreur = ''; }
-  const propositions = (d: number) => [...new Set([d, Math.round(d / 2 / 1000) * 1000, 50000, 100000, 200000].filter(v => v > 0 && (v <= d || v === d)))].slice(0, 4);
   async function encaisser(ag: any, c: string) {
     const m = Math.round(Number(String(montant).replace(/\D/g, '')) || 0);
     if (m <= 0) { erreur = 'Montant ?'; return; }
-    envoi = true; erreur = '';
-    const t = Date.now(), id = uid(), j = dayKey(t), proprio = etat.role === 'proprietaire';
-    const ligne: Record<string, any> = { k: 'p', a: ag.id, c, m, t, n: 'Tournée', ...(proprio ? {} : { by: 's', col: etat.reglages.colName }), ...(etat.clos[j] ? { lc: 1 } : {}) };
-    if (live.mode === 'pret') erreur = await ecrire('pay', j, { o: { [id]: ligne } });
-    else etat.paiements = [...etat.paiements, { ...ligne, id, day: j }];
-    envoi = false;
+    envoi = true; erreur = await enregistrerRamassage(ag.id, c, m, 'Tournée'); envoi = false;
     if (erreur) return;
     msg = DA(m) + ' encaissé chez ' + c + ' (' + ag.n + ').'; ouvert = ''; montant = '';
     setTimeout(() => (msg = ''), 5000);
