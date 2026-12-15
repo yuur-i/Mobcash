@@ -40,7 +40,7 @@ public final class Store {
     public static void waitingCode(boolean w) { waiting = w; }
     public static boolean waitingCode() { return waiting; }
 
-    /* État affiché dans l'écran Mobcash Auto */
+    /* État affiché dans l'écran AutoMob */
     private static volatile String status = "arrêté";
     public static void status(String s) { status = s; }
     public static String status() { return status; }

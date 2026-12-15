@@ -38,7 +38,7 @@ public class PayerService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         NotificationManager nm = getSystemService(NotificationManager.class);
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH, "Mobcash Auto", NotificationManager.IMPORTANCE_LOW));
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH, "AutoMob", NotificationManager.IMPORTANCE_LOW));
         Notification n = note("Payeur actif sur managment.io");
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
@@ -60,7 +60,7 @@ public class PayerService extends Service {
     Notification note(String text) {
         PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, AutoActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-        return b.setContentTitle("Mobcash Auto").setContentText(text).setSmallIcon(android.R.drawable.stat_sys_upload_done)
+        return b.setContentTitle("AutoMob").setContentText(text).setSmallIcon(android.R.drawable.stat_sys_upload_done)
                 .setContentIntent(pi).setOngoing(true).build();
     }
     void notifyText(String t) { getSystemService(NotificationManager.class).notify(1, note(t)); }
@@ -72,7 +72,7 @@ public class PayerService extends Service {
         s.h.post(() -> { if (p) { s.site.web.onPause(); Store.status("payeur en pause (site affiché)"); } else { s.site.web.onResume(); Store.status("payeur actif"); } });
     }
 
-    /** Code tapé à la main dans l'écran Mobcash Auto. */
+    /** Code tapé à la main dans l'écran AutoMob. */
     static volatile PayerService self;
     public static void manualCode(String code) {
         Store.setCode(code);
