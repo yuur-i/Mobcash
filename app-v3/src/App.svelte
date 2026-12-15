@@ -24,6 +24,7 @@
   import { lireEtat, lireHistorique, viderDemo } from './lib/site.svelte';
   import { onMount } from 'svelte';
   import { onglets, ongletDe, balayage, balayable } from './lib/onglets';
+  import { vider as viderRetour } from './lib/retour';
 
   onMount(() => { demarrer(); });
   // Après une connexion faite depuis l'écran de connexion.
@@ -98,7 +99,7 @@
   function allerOnglet(p: string) {
     const liste = onglets(etat.role, peutPayer()).map(o => o.p as string);
     sens = Math.sign(liste.indexOf(p) - liste.indexOf(ongletDe(page, etat.role)));
-    glisse = 0; relache2 = false;
+    glisse = 0; relache2 = false; viderRetour();
     aller(p);
     setTimeout(() => (sens = 0), 350);
   }

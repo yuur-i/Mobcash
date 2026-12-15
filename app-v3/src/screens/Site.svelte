@@ -2,7 +2,8 @@
   import { etat, peutPayer } from '../lib/etat.svelte';
   import { site, relier, retirer, lireHistorique, lireProfit, lireListeEpos } from '../lib/site.svelte';
   import { live } from '../lib/live.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { empiler, depiler } from '../lib/retour';
   import { DA, heure, date } from '../lib/format';
   import { route, aller } from '../lib/route.svelte';
   const proprio = $derived(etat.role === 'proprietaire');
@@ -32,6 +33,15 @@
   const totalListe = $derived(liste.reduce((s, e) => s + sol(e), 0));
   const enLigneN = $derived(site.epos.filter(e => !e.del && e.enLigne).length);
   const fiche = $derived(site.epos.find(e => e.n === etat.ficheEpos));
+  // Fiche ouverte : la touche retour la referme.
+  let ficheEmpilee = false;
+  $effect(() => {
+    const ouverte = !!etat.ficheEpos;
+    untrack(() => {
+      if (ouverte && !ficheEmpilee) { ficheEmpilee = true; empiler(() => { ficheEmpilee = false; etat.ficheEpos = ''; }); }
+      else if (!ouverte && ficheEmpilee) { ficheEmpilee = false; depiler(); }
+    });
+  });
   let filtre = $state('');
   // Historique comme « Deposit history » : période et caissier.
   let jh = $state(7);
