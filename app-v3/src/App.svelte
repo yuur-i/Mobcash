@@ -13,6 +13,9 @@
   import Saisie from './screens/Saisie.svelte';
   import Tournee from './screens/Tournee.svelte';
   import Caisse from './screens/Caisse.svelte';
+  import Salim from './screens/Salim.svelte';
+  import Rapports from './screens/Rapports.svelte';
+  import Reglages from './screens/Reglages.svelte';
   import Nav from './components/Nav.svelte';
   import Connexion from './screens/Connexion.svelte';
   import { live, demarrer } from './lib/live.svelte';
@@ -27,7 +30,7 @@
 
   appliquer();
   const page = $derived(!route.page || (route.page === 'payer' && !peutPayer()) || (route.page === 'site' && etat.role !== 'proprietaire') ? 'accueil' : route.page);
-  const titres: Record<string, string> = { accueil: 'Moby', site: 'Site managment', payer: 'Payer', dettes: 'Dettes', journal: "Journal du jour", plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse' };
+  const titres: Record<string, string> = { accueil: 'Moby', site: 'Site managment', payer: 'Payer', dettes: 'Dettes', journal: "Journal du jour", plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse', rapports: 'Rapports', reglages: 'Réglages', salim: 'Contrôle de ' + (etat.reglages.colName || 'Salim') };
   // Balayer à gauche ou à droite passe à l'onglet voisin (même ordre que la barre du bas).
   let depart: { x: number; y: number; t: number } | null = null;
   let sens = $state(0);
@@ -85,6 +88,9 @@
   {:else if page === 'saisie'}<Saisie />
   {:else if page === 'tournee'}<Tournee />
   {:else if page === 'caisse' && etat.role === 'proprietaire'}<Caisse />
+  {:else if page === 'salim' && etat.role === 'proprietaire'}<Salim />
+  {:else if page === 'rapports' && etat.role === 'proprietaire'}<Rapports />
+  {:else if page === 'reglages' && etat.role === 'proprietaire'}<Reglages />
   {:else}<Accueil />{/if}
   </div>{/key}
 </main>
