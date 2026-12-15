@@ -1,11 +1,12 @@
 <script lang="ts">
   import { etat, peutPayer } from '../lib/etat.svelte';
-  import { site, relier, retirer, lireHistorique, lireProfit, lireListeEpos } from '../lib/site.svelte';
+  import { site, relier, retirer, lireHistorique, lireProfit, lireProfitPeriode, lireListeEpos } from '../lib/site.svelte';
   import { live } from '../lib/live.svelte';
   import { onMount, untrack } from 'svelte';
   import { empiler, depiler } from '../lib/retour';
   import { DA, heure, date } from '../lib/format';
   import { route, aller } from '../lib/route.svelte';
+  import { tauxDe, partDe, choixTaux, changerTaux, debutMois } from '../lib/commission';
   const proprio = $derived(etat.role === 'proprietaire');
   const vue = $derived(route.agent || 'caissiers');
   const ONGLETS = $derived([['caissiers', 'Caissiers'], ['historique', 'Historique'], ...(proprio ? [['profit', 'Profit']] : [])]);
@@ -54,11 +55,14 @@
     for (const h of hist) { const d = date(h.t); m.set(d, [...(m.get(d) || []), h]); }
     return [...m];
   });
-  let periode = $state(7);
+  let periode = $state(30);
+  let tauxMsg = $state('');
   const f = (n: number) => Math.round(n * periode / 30);
-  const prof = $derived(site.profit.map(p => site.profitReel ? p : ({ caissier: p.caissier, depIn: f(p.depIn), depOut: f(p.depOut), commission: f(p.commission) })).sort((a, b) => b.commission - a.commission));
-  $effect(() => { if (reel && vue === 'profit' && proprio) lireProfit(periode); });
-  const somme = (k: 'depIn' | 'depOut' | 'commission') => prof.reduce((s, p) => s + p[k], 0);
+  const prof = $derived(site.profit.map(p => site.profitReel ? p : ({ caissier: p.caissier, depIn: f(p.depIn), depOut: f(p.depOut), commission: f(p.commission) }))
+    .map(p => ({ ...p, taux: tauxDe(p.caissier), part: partDe(p.caissier, p.commission) })).sort((a, b) => b.part - a.part));
+  // « Mois » = du 1er du mois à maintenant (la commission se calcule par mois calendaire).
+  $effect(() => { if (reel && vue === 'profit' && proprio) { if (periode === 30) lireProfitPeriode(debutMois(), Date.now()); else lireProfit(periode); } });
+  const somme = (k: 'depIn' | 'depOut' | 'commission' | 'part') => prof.reduce((s, p) => s + p[k], 0);
   const depuis = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? 'il y a ' + m + ' min' : m < 2880 ? 'il y a ' + Math.round(m / 60) + ' h' : 'il y a ' + Math.round(m / 1440) + ' j'; };
   const payer = (n: string) => { etat.preCaissier = n; aller('payer'); };
 </script>
@@ -128,17 +132,22 @@
     {/each}
   {:else if vue === 'profit' && proprio}
     <div class="filtres">{#each [[1, "Aujourd'hui"], [7, '7 jours'], [30, 'Mois']] as [v, t]}<button class="puce" aria-pressed={periode === v} onclick={() => (periode = Number(v))}>{t}</button>{/each}</div>
-    <section class="carte total"><small class="discret">Commission créditée</small><b class="chiffre recu">{DA(somme('commission'))}</b>
+    <section class="carte total"><small class="discret">Ma part{periode === 30 ? ' (ce mois)' : ''}</small><b class="chiffre recu">{DA(somme('part'))}</b>
+      <small class="discret">sur {DA(somme('commission'))} de commission créditée aux caissiers</small>
       <div class="deux"><span><small class="discret">Dépôts joueurs</small><b class="chiffre">{DA(somme('depIn'))}</b></span>
         <span><small class="discret">Retraits joueurs</small><b class="chiffre">{DA(somme('depOut'))}</b></span></div></section>
     <section class="carte bloc">
       {#each prof as p (p.caissier)}
-        <div class="rang"><span class="g"><b>{p.caissier}</b><small class="discret">dépôts {DA(p.depIn)} · retraits {DA(p.depOut)}</small></span>
-          <b class="chiffre recu">{DA(p.commission)}</b></div>
+        <div class="rang"><span class="g"><b>{p.caissier}</b><small class="discret">dépôts {DA(p.depIn)} · retraits {DA(p.depOut)}</small>
+            <span class="taux"><small class="discret">commission {DA(p.commission)} · ma part</small>
+              <select aria-label="Taux de {p.caissier}" value={p.taux} onchange={async e => (tauxMsg = await changerTaux(p.caissier, +e.currentTarget.value))}>
+                {#each choixTaux(p.taux) as t}<option value={t}>{t} %</option>{/each}</select></span></span>
+          <b class="chiffre recu">{DA(p.part)}</b></div>
       {/each}
       {#if site.profitCharge}<p class="note discret">Lecture du rapport sur le site…</p>{/if}
       {#if site.profitErreur}<p class="note rouge">{site.profitErreur}</p>{/if}
-      <p class="note discret">{site.profitReel ? 'Rapport « Profit report » du site, lu par AutoMob.' : 'Données d’exemple.'} Commission : 5 % des dépôts moins 2 % des retraits.</p>
+      {#if tauxMsg}<p class="note rouge">{tauxMsg}</p>{/if}
+      <p class="note discret">{site.profitReel ? 'Rapport « Profit report » du site, lu par AutoMob.' : 'Données d’exemple.'} Commission du caissier : 5 % des dépôts + 2 % des retraits. Ma part : 10 à 20 % selon le caissier.</p>
     </section>
   {:else}
     <input class="recherche" type="search" placeholder="Chercher un caissier, un numéro EPOS, une ville, un login" bind:value={q} />
@@ -166,6 +175,8 @@
 {/if}
 
 <style>
+  .taux { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .taux select { min-height: 32px; border-radius: 10px; border: 1px solid var(--bord); background: var(--surface); color: var(--encre); padding: 0 8px; font-weight: 600; }
   .segments { display: flex; background: var(--surface); border: 1px solid var(--bord); border-radius: 14px; padding: 4px; margin-bottom: 12px; }
   .segments button { flex: 1; min-height: 42px; border: 0; background: none; border-radius: 10px; font-weight: 600; color: var(--encre-2); cursor: pointer; }
   .segments button[aria-selected='true'] { background: var(--action); color: var(--action-txt); }
