@@ -46,6 +46,7 @@ public class PayerService extends Service {
         site = new SiteWeb(this, new WebView(this), true, this::onEvent);
         site.home();
         h.postDelayed(watch, 1000);
+        h.postDelayed(demandes, 5000);
     }
 
     @Override public int onStartCommand(Intent i, int f, int id) { return START_STICKY; }
@@ -97,6 +98,15 @@ public class PayerService extends Service {
             notifyText("Payé " + ev.substring(5));
         }
     }
+
+    /** Toutes les 30 s : demandes de paiement Telegram en attente -> notification avec boutons. */
+    private final Runnable demandes = new Runnable() {
+        @Override public void run() {
+            final Context app = getApplicationContext();
+            new Thread(() -> Requests.poll(app)).start();
+            h.postDelayed(this, 30000);
+        }
+    };
 
     /** Toutes les secondes pendant une connexion : attend le code Reddy et le colle. */
     private final Runnable watch = new Runnable() {
