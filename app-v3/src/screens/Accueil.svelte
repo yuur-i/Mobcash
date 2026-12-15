@@ -3,6 +3,7 @@
   import { site, STATUTS } from '../lib/site.svelte';
   import { DA, heure } from '../lib/format';
   import { aller } from '../lib/route.svelte';
+  import * as C from '../lib/core';
   const k = $derived(calcul());
   const proprio = $derived(etat.role === 'proprietaire');
   const t0 = new Date().setHours(0, 0, 0, 0);
@@ -25,6 +26,12 @@
     return { j: new Date(de).toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', ''), d: somme(etat.depots, de, a), r: somme(recus, de, a) };
   }));
   const maxJ = $derived(Math.max(1, ...jours.map(j => Math.max(j.d, j.r))));
+  // Propositions : besoin en solde maître (moyenne par jour de semaine sur 4 semaines), contrôles automatiques, promesses du jour.
+  const prevision = $derived(C.forecast(etat.depots, Date.now(), 3));
+  const manque = $derived(Math.max(0, Math.round(prevision.total - site.maitre)));
+  const parId = $derived(Object.fromEntries(etat.agents.map(a => [a.id, a])));
+  const controles = $derived(C.anomalies(etat.depots, etat.paiements, parId, Date.now(), 7).filter((c: any) => !/^Dépôt à \d+ h/.test(c.txt)).slice(0, 5));
+  const promJour = $derived(etat.promesses.filter((p: any) => !p.x && p.d === C.dayKey(Date.now())).map((p: any) => ({ p, s: C.promiseStatus(p, etat.paiements, Date.now()) })));
   const ouvrir = (n: string) => { etat.ficheEpos = n; aller('site'); };
 </script>
 
@@ -91,6 +98,31 @@
     <div class="legende"><span><i class="bd"></i>Déposé</span><span><i class="br"></i>Reçu</span></div>
   </section>
 
+  <section class="carte bloc">
+    <h2>Besoin en solde maître</h2>
+    <div class="prev">
+      {#each prevision.days as d (d.t)}<span><small class="discret">{d.today ? 'Reste aujourd’hui' : new Date(d.t).toLocaleDateString('fr-FR', { weekday: 'long' })}</small><b class="chiffre">{DA(Math.round(d.need))}</b></span>{/each}
+    </div>
+    <p class="note" class:rouge={manque > 0}>{manque > 0 ? 'Il manquera environ ' + DA(manque) + ' sur le compte maître d’ici 3 jours : pense à le recharger.' : 'Le compte maître couvre les 3 prochains jours (' + DA(Math.round(prevision.total)) + ' prévus).'}</p>
+  </section>
+
+  {#if promJour.length}
+    <section class="carte bloc">
+      <h2>Promesses du jour</h2>
+      {#each promJour as { p, s } (p.id)}
+        <div class="rec"><span class="g"><b>{parId[p.a]?.n || '?'}</b><small class="discret">promis {DA(p.m)} · reçu {DA(s.paid)}</small></span>
+          <span class="badge {s.st === 'ok' ? 'recu' : 'retard'}">{s.st === 'ok' ? 'Tenue' : 'En attente'}</span></div>
+      {/each}
+    </section>
+  {/if}
+
+  {#if controles.length}
+    <section class="carte bloc">
+      <h2>Contrôles automatiques (7 jours)</h2>
+      {#each controles as c, i (i)}<p class="ctrl" class:grave={c.lvl === 'bad'}>{c.txt}</p>{/each}
+    </section>
+  {/if}
+
   {#if top.length}
     <section class="carte bloc">
       <h2>Plus grosses dettes</h2>
@@ -144,6 +176,11 @@
   .col small { font-size: 11px; color: var(--encre-2); }
   .legende { display: flex; gap: 14px; margin-top: 8px; font-size: 12px; color: var(--encre-2); }
   .legende i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .prev { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 12px; }
+  .prev span { display: flex; flex-direction: column; } .prev small { text-transform: capitalize; }
+  .note { font-size: 13px; margin: 10px 0 0; }
+  .ctrl { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--retard-doux); font-size: 14px; }
+  .ctrl.grave { background: var(--rouge-doux); color: var(--rouge); font-weight: 600; }
   .ligne-btn { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--bord); text-align: start; cursor: pointer; color: inherit; }
   .ligne-btn:last-child { border-bottom: 0; }
   .g { flex: 1; display: flex; flex-direction: column; } small { font-size: 13px; }
