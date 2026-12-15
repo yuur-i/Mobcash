@@ -98,7 +98,7 @@
         </span>
       </div>
     {:else}<p class="discret">{site.profitCharge ? '' : 'Aucune donnée pour cette période.'}</p>{/each}
-    {#if site.profitCharge}<p class="note discret">Lecture du rapport sur le site par AutoMob…</p>{/if}
+    {#if site.profitCharge}<p class="note discret">{lignes.length ? 'Mise à jour par AutoMob…' : 'Lecture du rapport sur le site par AutoMob…'}</p>{/if}
     {#if site.profitErreur}<p class="note rouge">{site.profitErreur}</p>{/if}
     {#if tauxMsg}<p class="note rouge">{tauxMsg}</p>{/if}
     <p class="note discret">{site.profitReel ? 'Profit report du site.' : 'Données d’exemple.'} Commission d'un caissier (créditée par le site) = 5 % de ses dépôts + 2 % de ses retraits, du 1er à la fin du mois. Ma part = 10 à 20 % de cette commission, selon le taux choisi pour chaque caissier. « Rechargé » = ce que Moby a payé à ce caissier sur la période.</p>

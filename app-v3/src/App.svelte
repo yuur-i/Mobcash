@@ -18,6 +18,7 @@
   import Reglages from './screens/Reglages.svelte';
   import Import from './screens/Import.svelte';
   import { auto as importAuto } from './lib/rapprochement';
+  import { prechargerRapports } from './lib/site.svelte';
   import Nav from './components/Nav.svelte';
   import Connexion from './screens/Connexion.svelte';
   import { live, demarrer, tirer } from './lib/live.svelte';
@@ -28,7 +29,7 @@
 
   onMount(() => { demarrer(); });
   // Après une connexion faite depuis l'écran de connexion.
-  $effect(() => { if (live.mode === 'pret' && !lance) { lance = true; viderDemo(); lireEtat(); lireHistorique(30).then(importAuto); setInterval(lireEtat, 30000); setInterval(() => lireHistorique(30).then(importAuto), 300000); } });
+  $effect(() => { if (live.mode === 'pret' && !lance) { lance = true; viderDemo(); lireEtat(); lireHistorique(30).then(importAuto); setInterval(lireEtat, 30000); setInterval(() => lireHistorique(30).then(importAuto), 300000); setTimeout(prechargerRapports, 4000); setInterval(prechargerRapports, 600000); } });
   let lance = false;
 
   appliquer();
