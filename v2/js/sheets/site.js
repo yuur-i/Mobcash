@@ -1,7 +1,7 @@
 /* Site management en direct : soldes réels, état du PC, écarts site ↔ Mobcash, paiement sur le site.
    Les données viennent du programme « Mobcash Payeur » installé dans Chrome sur le PC du propriétaire
    (copie toutes les 5 min). Le paiement passe par la même file que le bot Telegram. */
-import { C, h, num, fmt, fD, fTime, uid, card, kpi, chipRow } from '../lib.js';
+import { C, h, num, fmt, fD, fTime, uid, card, kpi, chipRow, da } from '../lib.js';
 import { S, X, owner, agentName } from '../state.js';
 import { sheet, toast, ask } from '../ui.js';
 import { merge, after } from '../store.js';
@@ -44,8 +44,8 @@ function mobcashFor(e) {
 
 /* Saisie d'un montant à côté d'un caissier du site : dépôt Mobcash + paiement sur le site. */
 function payEpos(e, raw, back) {
-  const p = C.parseAmt(String(raw || '').trim().replace(/\s/g, '')), m = Math.round(p.v);
-  if (!isFinite(m) || m <= 0) return toast('Tapez un montant (ex. 50000 ou 5m).');
+  const m = da(raw);
+  if (!isFinite(m) || m <= 0) return toast('Tapez un montant (ex. 50000).');
   const mc = mobcashFor(e);
   if (mc) {
     ask('Payer ' + fmt(m) + ' à ' + e.name + ' sur le site ? C’est aussi enregistré comme dépôt de ' + mc.a.n + ' › ' + mc.c + ' dans Mobcash. L’argent part réellement du compte master.', 'Payer sur le site', () => {

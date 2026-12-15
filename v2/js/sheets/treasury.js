@@ -1,5 +1,5 @@
 /* Trésorerie de l'administrateur : recharge USDT, dépenses, contrôle des soldes, commissions. */
-import { C, $, h, setKids, fmt, uid, sum, prevMonth, F, inp, val, chipRow } from '../lib.js';
+import { C, $, h, setKids, fmt, uid, sum, prevMonth, F, inp, val, chipRow, da } from '../lib.js';
 import { S, active, findA, opName } from '../state.js';
 import { sheet, close, toast } from '../ui.js';
 import { merge } from '../store.js';
@@ -23,13 +23,13 @@ export function sheetExpense() {
   const draw = () => setKids(box, chipRow([['sal', 'Salaire ' + opName()], ['frais', 'Frais'], ['perso', 'Retrait personnel']], cat, k => { cat = k; draw(); }),
     F('Montant', inp('eM', cat === 'sal' ? (S.cfg.salary || 100000) : '', { class: 'amt', inputmode: 'text' })), F('Note', inp('eN')),
     h('p', { class: 'hint' }, cat === 'perso' ? 'Un retrait personnel sort de la caisse sans réduire le bénéfice.' : 'Compté dans les charges du mois.'),
-    h('button', { class: 'btn p', onclick: () => { const m = C.parseAmt(val('eM')).v; if (!(m > 0)) return toast('Montant invalide.'); ownOp({ k: 'e', cat: cat, m: m, t: Date.now(), n: val('eN') }, 'Dépense enregistrée'); if (cat === 'sal') merge('own', 'cfg', { salary: m }); close(); } }, 'Enregistrer'));
+    h('button', { class: 'btn p', onclick: () => { const m = da(val('eM')); if (!(m > 0)) return toast('Montant invalide.'); ownOp({ k: 'e', cat: cat, m: m, t: Date.now(), n: val('eN') }, 'Dépense enregistrée'); if (cat === 'sal') merge('own', 'cfg', { salary: m }); close(); } }, 'Enregistrer'));
   sheet('Dépense ou salaire', box); draw();
 }
 
 export function sheetRecon() {
   const t = C.treasury(S.cfg, S.D, S.P, S.O);
-  const prev = () => { const s = C.parseAmt(val('kS')).v, c = C.parseAmt(val('kC')).v; $('#kP').textContent = [isFinite(s) ? 'Écart management : ' + fmt(s - t.master) : null, isFinite(c) ? 'Écart caisse : ' + fmt(c - t.cash) : null].filter(Boolean).join(' · ') || 'Saisissez les montants réels constatés.'; };
+  const prev = () => { const s = da(val('kS')), c = da(val('kC')); $('#kP').textContent = [isFinite(s) ? 'Écart management : ' + fmt(s - t.master) : null, isFinite(c) ? 'Écart caisse : ' + fmt(c - t.cash) : null].filter(Boolean).join(' · ') || 'Saisissez les montants réels constatés.'; };
   sheet('Contrôler les soldes', h('div', { class: 'form' },
     h('p', { class: 'hint' }, 'Comparez avec le « Solde » du compte maître sur le site management et avec les espèces comptées.'),
     F('Solde management réel — attendu ' + fmt(t.master), inp('kS', '', { class: 'amt', inputmode: 'decimal', oninput: prev })),
@@ -49,7 +49,7 @@ export function sheetRecon() {
 /* Remise d'espèces par un encaisseur. */
 export function sheetHandover(k, amount) {
   sheet('Remise de ' + k, h('div', { class: 'form' }, F('Montant remis', inp('hM', Math.round(amount), { class: 'amt', inputmode: 'text' })),
-    h('button', { class: 'btn p', onclick: () => { const m = C.parseAmt(val('hM')).v; if (!(m > 0)) return toast('Montant invalide.'); ownOp({ k: 'h', col: k, m: m, t: Date.now() }, 'Remise enregistrée'); close(); } }, 'Enregistrer la remise')));
+    h('button', { class: 'btn p', onclick: () => { const m = da(val('hM')); if (!(m > 0)) return toast('Montant invalide.'); ownOp({ k: 'h', col: k, m: m, t: Date.now() }, 'Remise enregistrée'); close(); } }, 'Enregistrer la remise')));
 }
 
 export function sheetCommission(aid) {
@@ -58,7 +58,7 @@ export function sheetCommission(aid) {
   const st = { a: typeof aid === 'string' && act.some(x => x.id === aid) ? aid : act[0].id, month: prevMonth() };
   const box = h('div', { class: 'form' });
   const depOf = () => sum(S.D.filter(o => !o.x && o.a === st.a && C.monthKey(o.t) === st.month));
-  function calc() { const a = findA(st.a); return C.commission(a, C.parseAmt(val('cD') || '0').v || 0, C.parseAmt(val('cW') || '0').v || 0, val('cO')); }
+  function calc() { const a = findA(st.a); return C.commission(a, da(val('cD') || '0') || 0, da(val('cW') || '0') || 0, val('cO')); }
   function prev() {
     const a = findA(st.a), r = calc();
     $('#cP').replaceChildren(...['Commission ', h('b', { class: 'n' }, fmt(r.com)), ' · ma part ', h('b', { class: 'n' }, fmt(r.mine)), ' · agent ', h('b', { class: 'n' }, fmt(r.his)), r.cashiers > 0 ? [' · caissiers ', h('b', { class: 'n' }, fmt(r.cashiers))] : null, ' · ', (a.mode === 'cash' ? 'payé en espèces : ' : 'déduit de sa dette : ') + fmt(r.side)].flat().filter(x => x != null));

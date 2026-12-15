@@ -1,5 +1,5 @@
 /* Tournée de ramassage : qui visiter aujourd'hui, ordre de passage, espèces chez l'encaisseur, carburant, remises. */
-import { C, h, num, fmt, fD, fTime, sum, icon, card, cardAct, kpi, F, inp, val, chipRow, setKids, DAY } from '../lib.js';
+import { C, h, num, fmt, fD, fTime, sum, icon, card, cardAct, kpi, F, inp, val, chipRow, setKids, DAY, da } from '../lib.js';
 import { S, owner, can, active, agentName, colName, findA } from '../state.js';
 import { cancelWithReason } from '../sheets/extra.js';
 import { sheet, close, toast, copy } from '../ui.js';
@@ -115,7 +115,7 @@ export function sheetVehicle(col) {
       : h('p', { class: 'hint' }, 'Payé avec l’argent ramassé : le montant est déduit de ce que vous remettez.'),
     proofFields(st.pr, false),
     h('button', { class: 'btn p', onclick: () => {
-      const m = C.parseAmt(val('vM')).v; if (!(m > 0)) return toast('Montant invalide.');
+      const m = da(val('vM')); if (!(m > 0)) return toast('Montant invalide.');
       const now = Date.now(), n = [st.what, val('vN')].filter(Boolean).join(' · ');
       withProof(st.pr, C.dayKey(now), x => { delete x.pm; if (!own) delete x.ref; ownOp(Object.assign({ k: 'e', cat: 'veh', m: m, t: now, n: n }, st.fromCol ? { col: col } : {}, x), 'Dépense véhicule enregistrée'); });
       close();

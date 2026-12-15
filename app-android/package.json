@@ -1,0 +1,22 @@
+{
+  "name": "mobcash-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Application Android Mobcash : ouvre la v2 en ligne et ajoute notifications, appareil photo et GPS.",
+  "scripts": {
+    "sync": "cap sync android",
+    "permissions": "node scripts/permissions.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/camera": "^9.0.1",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/geolocation": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.0",
+    "@capacitor/push-notifications": "^9.0.2",
+    "@capacitor-community/background-geolocation": "^2.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

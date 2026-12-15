@@ -1,5 +1,5 @@
 /* Promesses de paiement, « Qui appeler aujourd'hui », annulation avec motif, clôture de journée, journal d'audit. */
-import { C, h, setKids, num, fmt, fD, fDT, uid, sum, KIND, card, cardAct, F, inp, val, chipRow } from '../lib.js';
+import { C, h, setKids, num, fmt, fD, fDT, uid, sum, KIND, card, cardAct, F, inp, val, chipRow, da } from '../lib.js';
 import { S, X, owner, findA, agentName, closedDay, opName } from '../state.js';
 import { sheet, close, toast, ask } from '../ui.js';
 import { merge } from '../store.js';
@@ -13,10 +13,10 @@ export function sheetPromise(aid, back) {
   S.sheetAgent = null; const a = findA(aid); if (!a) return close();
   sheet('Promesse de ' + a.n, h('div', { class: 'form' },
     h('p', { class: 'hint' }, 'Reste actuel : ' + fmt(a.c.debt) + '. Le jour venu, la promesse apparaît dans « Qui appeler aujourd’hui » et le bot peut la rappeler dans le groupe.'),
-    h('div', { class: 'two' }, F('Montant promis', inp('prM', '', { class: 'amt', inputmode: 'text', placeholder: 'ex. 30m' })), F('Pour le', inp('prD', tomorrow(), { type: 'date' }))),
+    h('div', { class: 'two' }, F('Montant promis', inp('prM', '', { class: 'amt', inputmode: 'text', placeholder: 'ex. 300000' })), F('Pour le', inp('prD', tomorrow(), { type: 'date' }))),
     F('Note', inp('prN', '', { placeholder: 'ex. promis au téléphone' })),
     h('button', { class: 'btn p', onclick: () => {
-      const m = C.parseAmt(val('prM')).v, d = val('prD');
+      const m = da(val('prM')), d = val('prD');
       if (!(m > 0)) return toast('Montant invalide.'); if (!/^\d{4}-\d\d-\d\d$/.test(d)) return toast('Choisissez la date.');
       merge('own', 'prom', { o: { [uid()]: { a: aid, m: m, d: d, t: Date.now(), n: val('prN'), by: 'o' } } }, 'Promesse enregistrée');
       back ? back() : close();
@@ -75,7 +75,7 @@ export function sheetCloseDay() {
   const r0 = new Date(now); r0.setHours(0, 0, 0, 0); const r = [r0.getTime(), r0.getTime() + C.DAY];
   const ds = S.D.filter(o => !o.x && o.t >= r[0] && o.t < r[1]), ps = S.P.filter(o => !o.x && o.k === 'p' && o.t >= r[0] && o.t < r[1]);
   const pend = ds.filter(d => d.by === 's' && !S.V.has(d.id)).length;
-  const prev = () => { const c = C.parseAmt(val('zC')).v, m = C.parseAmt(val('zM')).v; document.getElementById('zP').textContent = [isFinite(c) ? 'Écart caisse : ' + fmt(c - t.cash) : null, isFinite(m) ? 'Écart management : ' + fmt(m - t.master) : null].filter(Boolean).join(' · ') || 'Comptez les espèces et relevez le solde du compte maître.'; };
+  const prev = () => { const c = da(val('zC')), m = da(val('zM')); document.getElementById('zP').textContent = [isFinite(c) ? 'Écart caisse : ' + fmt(c - t.cash) : null, isFinite(m) ? 'Écart management : ' + fmt(m - t.master) : null].filter(Boolean).join(' · ') || 'Comptez les espèces et relevez le solde du compte maître.'; };
   const past = Object.keys(S.CLOS).sort().reverse().slice(0, 10);
   sheet('Clôture de la journée', h('div', { class: 'form' },
     done ? h('p', { class: 'note on' }, 'Journée déjà clôturée à ' + fDT(done.t) + '. Une nouvelle clôture remplace la précédente.') : null,
@@ -86,7 +86,7 @@ export function sheetCloseDay() {
     h('p', { class: 'hint', id: 'zP' }), F('Explication de l’écart (si écart)', inp('zN')),
     h('p', { class: 'hint' }, 'Après la clôture, l’opérateur ne peut plus saisir sur cette journée, et toute modification ou annulation d’une ligne du jour vous demande un motif et reste signalée.'),
     h('button', { class: 'btn p', onclick: () => {
-      const c = C.parseAmt(val('zC')).v, m = C.parseAmt(val('zM')).v;
+      const c = da(val('zC')), m = da(val('zM'));
       if (!isFinite(c)) return toast('Saisissez les espèces comptées.');
       const ec = c - Math.round(t.cash), em = isFinite(m) ? m - Math.round(t.master) : 0;
       if ((ec || em) && val('zN').length < 3) return toast('Il y a un écart : expliquez-le en une ligne.');
