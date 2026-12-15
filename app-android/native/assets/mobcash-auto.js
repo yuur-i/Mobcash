@@ -79,7 +79,7 @@
       if (busy) return; busy = true;
       try {
         const rows = await rpc('site_claim', { p_key: SITE_KEY });
-        if (!rows.length) { say('payeur actif, en attente (' + new Date().toLocaleTimeString() + ')'); return; }
+        if (!rows.length) { if (!(await withdrawTick())) say('payeur actif, en attente (' + new Date().toLocaleTimeString() + ')'); return; }
         const d = rows[0];
         const done = (ok, ref, err) => rpc('site_done', { p_key: SITE_KEY, p_chat: d.chat_id, p_msg: d.message_id, p_line: d.line, p_ok: ok, p_ref: ref || null, p_err: err || null });
         try {
@@ -107,6 +107,31 @@
           say('erreur : ' + e.message);
         }
       } catch (e) { say('erreur file : ' + e.message); } finally { busy = false; }
+    }
+    /* Retrait du pré-paiement d'un caissier (demandé par adem dans Moby) : imperiumreplenish avec summa négative.
+       Lignes coll='wd' via site_claim_wd : le script du PC ne les prend jamais. Renvoie true si une ligne a été traitée. */
+    async function withdrawTick() {
+      const rows = await rpc('site_claim_wd', { p_key: SITE_KEY });
+      if (!rows || !rows.length) return false;
+      const d = rows[0];
+      const done = (ok, ref, err) => rpc('site_done', { p_key: SITE_KEY, p_chat: d.chat_id, p_msg: d.message_id, p_line: d.line, p_ok: ok, p_ref: ref || null, p_err: err || null });
+      try {
+        const amount = Number(d.amount);
+        if (!(amount > 0)) { await done(false, null, 'Montant invalide'); return true; }
+        if (d.max_amount && amount > Number(d.max_amount)) { await done(false, null, `Retrait > plafond (${d.max_amount} DA)`); return true; }
+        const tree = await site('/admin/cashbox/getimperiumtree', { id: SUPERAGENT });
+        const root = tree && tree.data && tree.data[String(MASTER)];
+        const epos = root && (root.children || []).find((c) => c.isCashdesk && !c.deleted && c.cashdeskId === Number(d.cashdesk_id));
+        if (!epos) { await done(false, null, `Caissier « ${d.cashier} » introuvable sur le site`); return true; }
+        if (amount > Number(epos.ostatok)) { await done(false, null, `Solde du caissier insuffisant (${epos.ostatok} DA)`); return true; }
+        say(`retrait ${amount} DA ← ${epos.cashdeskName}…`);
+        const res = await site('/admin/cashbox/imperiumreplenish', { agent_from: MASTER, kassa_to: epos.cashdeskId, fingroup_to: epos.finGroupId, summa: -amount });
+        if (res && res.success) { await done(true, `Retrait ${epos.cashdeskName} #${epos.cashdeskId} (téléphone)`, null); N.event('PAID:retrait ' + amount + ' DA ← ' + epos.cashdeskName); setTimeout(() => sync(1), 3000); }
+        else await done(false, null, 'Retrait refusé par le site : ' + ((res && res.message) || 'sans message'));
+      } catch (e) {
+        await done(false, null, 'Erreur retrait : ' + e.message + ' (vérifier le solde du caissier, pas de nouvel essai automatique)');
+      }
+      return true;
     }
     const fmt = (d) => String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear();
     async function sync(days) {
