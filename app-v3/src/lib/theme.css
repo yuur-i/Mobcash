@@ -22,7 +22,7 @@
   }
 }
 *, *::before, *::after { box-sizing: border-box; }
-html, body { margin: 0; background: var(--fond); color: var(--encre); font-family: var(--police); font-size: 16px; line-height: 1.4; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior-y: contain; margin: 0; background: var(--fond); color: var(--encre); font-family: var(--police); font-size: 16px; line-height: 1.4; -webkit-tap-highlight-color: transparent; }
 button, input, select { font: inherit; color: inherit; }
 .chiffre { font-variant-numeric: tabular-nums; }
 .carte { background: var(--surface); border: 1px solid var(--bord); border-radius: var(--rayon); box-shadow: var(--ombre); }

@@ -20,7 +20,7 @@
   import { auto as importAuto } from './lib/rapprochement';
   import Nav from './components/Nav.svelte';
   import Connexion from './screens/Connexion.svelte';
-  import { live, demarrer } from './lib/live.svelte';
+  import { live, demarrer, tirer } from './lib/live.svelte';
   import { lireEtat, lireHistorique, viderDemo } from './lib/site.svelte';
   import { onMount } from 'svelte';
   import { onglets, ongletDe, balayage, balayable } from './lib/onglets';
@@ -36,11 +36,40 @@
   // Balayer à gauche ou à droite passe à l'onglet voisin (même ordre que la barre du bas).
   let depart: { x: number; y: number; t: number } | null = null;
   let sens = $state(0);
+  // Tirer vers le bas en haut de l'écran : recharge les données, et la nouvelle version de Moby s'il y en a une.
+  let tirage = $state(0), actualise = $state(false), haut0 = false, y0 = 0;
+  const SEUIL = 80;
   function debut(e: TouchEvent) {
     const t = e.touches[0];
     depart = e.touches.length === 1 && balayable(e.target) ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+    haut0 = e.touches.length === 1 && window.scrollY <= 0 && !actualise; y0 = t.clientY;
+  }
+  function bouge(e: TouchEvent) {
+    if (!haut0) return;
+    const d = e.touches[0].clientY - y0;
+    tirage = d > 0 && window.scrollY <= 0 ? Math.min(130, d * 0.5) : 0;
+  }
+  async function nouvelleVersion() {
+    try {
+      const h = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
+      const m = h.match(/assets\/index-[\w-]+\.js/), ici = [...document.scripts].map(x => x.src).find(x => /assets\/index-/.test(x)) || '';
+      return !!(m && ici && !ici.includes(m[0]));
+    } catch (e) { return false; }
+  }
+  async function actualiser() {
+    actualise = true;
+    if (await nouvelleVersion()) { location.reload(); return; }
+    if (live.mode === 'pret') await Promise.all([tirer(), lireEtat(), lireHistorique(30)]);
+    else await new Promise(ok => setTimeout(ok, 600));
+    actualise = false;
+  }
+  function relache() {
+    const go = haut0 && tirage >= SEUIL * 0.5 + 10;
+    tirage = 0; haut0 = false;
+    if (go) actualiser();
   }
   function fin(e: TouchEvent) {
+    relache();
     if (!depart) return;
     const t = e.changedTouches[0], d = balayage(t.clientX - depart.x, t.clientY - depart.y, Date.now() - depart.t);
     depart = null;
@@ -79,7 +108,11 @@
     </button>
   {:else if live.charge}<span class="discret">Chargement…</span>{/if}
 </header>
-<main ontouchstart={debut} ontouchend={fin} ontouchcancel={() => (depart = null)}>
+<div class="tirage" class:actif={actualise} style="height:{actualise ? 48 : tirage}px" aria-live="polite">
+  {#if actualise || tirage > 8}<span class="rond" class:tourne={actualise} style="transform: rotate({tirage * 3}deg); opacity:{actualise ? 1 : Math.min(1, tirage / 50)}"></span>
+    <small>{actualise ? 'Actualisation…' : tirage >= 50 ? 'Relâchez pour actualiser' : 'Tirez pour actualiser'}</small>{/if}
+</div>
+<main ontouchstart={debut} ontouchmove={bouge} ontouchend={fin} ontouchcancel={() => { depart = null; tirage = 0; haut0 = false; }}>
   {#key page}<div class="vue" class:depuis-droite={sens > 0} class:depuis-gauche={sens < 0}>
   {#if page === 'accueil'}<Accueil />
   {:else if page === 'site'}<Site />
@@ -109,6 +142,10 @@
   header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; max-width: 760px; margin: 0 auto; }
   h1 { font-size: 26px; }
   main { touch-action: pan-y; min-height: 70vh; }
+  .tirage { display: flex; align-items: center; justify-content: center; gap: 10px; overflow: hidden; color: var(--encre-2); transition: height .2s; }
+  .rond { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--action-doux); border-top-color: var(--action); }
+  .rond.tourne { animation: tour .8s linear infinite; }
+  @keyframes tour { to { transform: rotate(360deg); } }
   .vue { animation: entree .22s ease-out; }
   .vue.depuis-droite { animation-name: droite; } .vue.depuis-gauche { animation-name: gauche; }
   @keyframes entree { from { opacity: 0; } }
