@@ -243,11 +243,13 @@ export async function lireHistorique(jours = 14) {
 
 const jj = (t: number) => { const d = new Date(t); return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); };
 /** Rapport de profit du site sur N jours (demande à AutoMob). */
-export async function lireProfit(jours: number) {
+export async function lireProfit(jours: number) { return lireProfitPeriode(Date.now() - (jours - 1) * 86400000, Date.now()); }
+/** Même rapport entre deux dates (incluses). */
+export async function lireProfitPeriode(de: number, a: number) {
   if (!reel() || etat.role !== 'proprietaire') return;
   site.profitCharge = true; site.profitErreur = '';
   try {
-    const res = await demanderSite('read', { path: '/en/admin/report/reportbyprofit', body: { date_from: jj(Date.now() - (jours - 1) * 86400000), date_to: jj(Date.now()), fin_group: [173147], kassa: [], showTotal: false } }, 45000);
+    const res = await demanderSite('read', { path: '/en/admin/report/reportbyprofit', body: { date_from: jj(de), date_to: jj(a), fin_group: [173147], kassa: [], showTotal: false } }, 45000);
     const rows = Array.isArray(res?.data) ? res.data : [];
     const par = new Map<string, { caissier: string; depIn: number; depOut: number; commission: number }>();
     for (const r of rows) {

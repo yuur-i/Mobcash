@@ -45,7 +45,7 @@
   {#if peutPayer()}<button class="action" onclick={() => aller('payer')}><span class="ic">＋</span>Payer</button>{/if}
   <button class="action" onclick={() => aller('site')}><span class="ic">▦</span>Caissiers</button>
   <button class="action" onclick={() => { etat.ficheEpos = ''; aller('site/historique'); }}><span class="ic">↺</span>Historique</button>
-  {#if proprio}<button class="action" onclick={() => aller('site/profit')}><span class="ic">%</span>Profit</button>{/if}
+  {#if proprio}<button class="action" onclick={() => aller('rapports')}><span class="ic">%</span>Rapports</button>{/if}
 </div>
 
 {#if erreurs.length || bas.length || k.retards || (proprio && (k.horsLimite || k.aValider.length || !site.connecte || lents.length))}
@@ -71,14 +71,14 @@
     <div class="carte kpi"><small>Reçu ce mois</small><b class="chiffre recu">{DA(recuMois)}</b></div>
   </section>
 
-  <button class="carte bloc salim" onclick={() => aller('tournee')}>
+  <button class="carte bloc salim" onclick={() => aller('salim')}>
     <h2>{col} aujourd'hui</h2>
     <div class="trois">
       <span><small class="discret">Encaissé</small><b class="chiffre recu">{DA(k.encaisseur.got)}</b></span>
       <span><small class="discret">Carburant</small><b class="chiffre">{DA(k.encaisseur.exp)}</b></span>
       <span><small class="discret">Espèces en main</small><b class="chiffre">{DA(especes)}</b></span>
     </div>
-    <small class="discret">{k.route.stops.length} compte(s) à visiter · voir la tournée ›</small>
+    <small class="discret">{k.route.stops.length} compte(s) à visiter · contrôler ›</small>
   </button>
 
   <section class="carte bloc">
