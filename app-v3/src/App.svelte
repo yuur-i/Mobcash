@@ -176,7 +176,7 @@
   .rond.tourne { animation: tour .8s linear infinite; }
   @keyframes tour { to { transform: rotate(360deg); } }
   main { overflow-x: clip; }
-  .vue { animation: entree .25s ease-out; will-change: transform; }
+  .vue { animation: entree .25s ease-out; }
   .vue.retour { transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .28s; }
   .vue.depuis-droite { animation: droite .34s cubic-bezier(.2, .8, .2, 1); } .vue.depuis-gauche { animation: gauche .34s cubic-bezier(.2, .8, .2, 1); }
   @keyframes entree { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
