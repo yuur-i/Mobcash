@@ -1,6 +1,6 @@
 <script lang="ts">
   import { route, aller } from './lib/route.svelte';
-  import { etat } from './lib/etat.svelte';
+  import { etat, peutPayer } from './lib/etat.svelte';
   import { site } from './lib/site.svelte';
   import { appliquer } from './lib/theme.svelte';
   import { DA } from './lib/format';
@@ -16,16 +16,16 @@
   appliquer();
   // Écran d'accueil selon le rôle : adem paye, Salim fait la tournée.
   const accueil = $derived(etat.role === 'proprietaire' ? 'payer' : 'tournee');
-  const page = $derived(!route.page || route.page === 'accueil' || (route.page === 'payer' && etat.role !== 'proprietaire') ? accueil : route.page);
+  const page = $derived(!route.page || route.page === 'accueil' || (route.page === 'payer' && !peutPayer()) ? accueil : route.page);
   const titres: Record<string, string> = { payer: 'Payer', dettes: 'Dettes', journal: "Journal du jour", plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse' };
   const minutes = $derived(Math.max(1, Math.round((Date.now() - site.depuis) / 60000)));
 </script>
 
 <div class="maquette">Maquette v3 · données d'exemple, rien n'est envoyé</div>
-{#if etat.role === 'proprietaire'}
-  <button class="bandeau" class:coupe={!site.connecte} onclick={() => aller('plus')}>
+{#if peutPayer()}
+  <button class="bandeau" class:coupe={!site.connecte} onclick={() => etat.role === 'proprietaire' && aller('plus')}>
     <span class="point"></span>
-    {site.connecte ? 'Site connecté · maître ' + DA(site.maitre) : 'Site déconnecté depuis ' + minutes + ' min · les paiements attendent'}
+    {site.connecte ? 'Site connecté' + (etat.role === 'proprietaire' ? ' · maître ' + DA(site.maitre) : '') : 'Site déconnecté depuis ' + minutes + ' min · les paiements attendent'}
   </button>
 {/if}
 <header>
@@ -44,7 +44,7 @@
   {:else if page === 'caisse' && etat.role === 'proprietaire'}<Caisse />
   {:else}<Dettes />{/if}
 </main>
-<Nav {page} {aller} role={etat.role} />
+<Nav {page} {aller} role={etat.role} paye={peutPayer()} />
 
 <style>
   .maquette { background: var(--retard-doux); color: var(--retard); font-size: 12px; font-weight: 600; text-align: center; padding: 4px 12px; }

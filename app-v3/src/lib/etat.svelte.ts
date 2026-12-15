@@ -4,8 +4,11 @@ import * as X from './exemple';
 
 export const etat = $state({
   agents: X.agents, depots: X.depots, paiements: X.paiements, tresorerie: X.tresorerie, promesses: X.promesses,
-  reglages: X.reglages, role: 'proprietaire' as 'proprietaire' | 'operateur', valides: new Set<string>(), preCaissier: ''
+  reglages: X.reglages, role: 'proprietaire' as 'proprietaire' | 'operateur', valides: new Set<string>(), preCaissier: '', permPay: true
 });
+
+/** Droit de payer sur le site : adem, ou Salim avec perms.pay=1 (can_pay_site() en base). */
+export const peutPayer = () => etat.role === 'proprietaire' || etat.permPay;
 
 export const verifie = (d: C.Ligne) => d.by === 'o' || d.imp || etat.valides.has(d.id);
 

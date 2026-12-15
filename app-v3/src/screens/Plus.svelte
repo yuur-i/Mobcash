@@ -27,6 +27,11 @@
   </section>
 {/if}
 
+{#if proprio}
+  <h2>Droits de Salim</h2>
+  <label class="carte bloc droit"><input type="checkbox" bind:checked={etat.permPay} /> <span class="g"><b>Payer sur le site</b><small class="discret">Salim voit l'écran Payer, sans le solde du compte maître</small></span></label>
+{/if}
+
 <h2>Thème</h2>
 <div class="choix">{#each THEMES as [v, t]}<button class="puce" aria-pressed={theme.v === v} onclick={() => { theme.v = v; appliquer(); }}>{t}</button>{/each}</div>
 
@@ -40,6 +45,8 @@
   .tete { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .solde { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--bord); }
   .solde:last-child { border-bottom: 0; }
+  .droit { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+  .droit input { width: 22px; height: 22px; accent-color: var(--action); }
   .choix { display: flex; gap: 8px; flex-wrap: wrap; }
   .choix .puce { min-height: 44px; }
 </style>
