@@ -63,7 +63,7 @@ jobs:
         working-directory: app-android/android
         env:
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-        run: node ../scripts/native.js && ./gradlew clean $TASK --no-daemon && cp $APK ../AutoMob.apk
+        run: node ../scripts/native.js && ./gradlew clean $TASK --no-daemon && cp $APK ../AutoMob.apk && ls -l ../AutoMob.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Mobcash-apk
