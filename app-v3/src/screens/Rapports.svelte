@@ -18,7 +18,14 @@
     ['prec', 'Mois dernier', new Date(auj.getFullYear(), auj.getMonth() - 1, 1).getTime(), new Date(auj.getFullYear(), auj.getMonth(), 1).getTime() - 1]
   ];
   let periode = $state('mois');
-  const p = $derived(PERIODES.find(x => x[0] === periode)!);
+  // Dates choisies (du … au …, incluses).
+  let du = $state(C.dayKey(t0 - 6 * J)), au = $state(C.dayKey(t0));
+  const enT = (j: string) => new Date(j + 'T00:00').getTime();
+  const p = $derived<[string, string, number, number]>(periode === 'perso'
+    ? ['perso', 'du ' + du.slice(8) + '/' + du.slice(5, 7) + ' au ' + au.slice(8) + '/' + au.slice(5, 7), enT(du <= au ? du : au), Math.min(Date.now(), enT(du <= au ? au : du) + J - 1)]
+    : PERIODES.find(x => x[0] === periode)!);
+  // Filtres : nom du caissier, compte gérant (agent), caissiers actifs seulement.
+  let cherche = $state(''), agentF = $state(''), actifsSeuls = $state(false);
   const TRIS = [['part', 'Ma part'], ['commission', 'Commission'], ['depIn', 'Dépôts joueurs'], ['net', 'Net joueurs'], ['recharge', 'Rechargé']] as const;
   let tri = $state<'part' | 'commission' | 'depIn' | 'net' | 'recharge'>('part');
 
@@ -35,8 +42,12 @@
     const recharge = mc ? etat.depots.filter(d => !d.x && d.c === mc.c && d.a === mc.a.id && d.t >= p[2] && d.t <= p[3]).reduce((s, d) => s + d.m, 0) : 0;
     const depIn = Math.round(x.depIn * facteur), depOut = Math.round(x.depOut * facteur), commission = site.profitReel ? Math.round(x.commission) : commissionDe(depIn, depOut);
     const nom = x.caissier.replace(/^.*? - /, ''), taux = tauxDe(nom);
-    return { nom, depIn, depOut, net: depIn - depOut, commission, taux, part: Math.round(commission * taux / 100), recharge };
-  }).sort((a, b) => b[tri] - a[tri]));
+    return { nom, agent: mc?.a?.n || '', depIn, depOut, net: depIn - depOut, commission, taux, part: Math.round(commission * taux / 100), recharge };
+  }).filter(x => (!cherche || x.nom.toLowerCase().includes(cherche.trim().toLowerCase()))
+    && (!agentF || (agentF === '-' ? !x.agent : x.agent === agentF)) && (!actifsSeuls || x.depIn > 0))
+    .sort((a, b) => b[tri] - a[tri]));
+  const agentsListe = $derived([...new Set(site.profit.map(x => (relier(x.caissier) || relier(site.epos.find(e => e.n.replace(/^.*? - /, '') === x.caissier.replace(/^.*? - /, ''))?.n || ''))?.a?.n || '').filter(Boolean))].sort());
+  const filtre = $derived(!!(cherche || agentF || actifsSeuls));
   const tot = (k: 'depIn' | 'depOut' | 'commission' | 'part' | 'recharge' | 'net') => lignes.reduce((s, x) => s + x[k], 0);
   const max = $derived(Math.max(1, ...lignes.map(x => Math.abs(x[tri]))));
   const actifs = $derived(lignes.filter(x => x.depIn > 0).length);
@@ -58,7 +69,14 @@
 {#if etat.role !== 'proprietaire'}
   <p class="discret">Réservé au propriétaire.</p>
 {:else}
-  <div class="filtres">{#each PERIODES as [v, t]}<button class="puce" aria-pressed={periode === v} onclick={() => (periode = v)}>{t}</button>{/each}</div>
+  <div class="filtres">{#each PERIODES as [v, t]}<button class="puce" aria-pressed={periode === v} onclick={() => (periode = v)}>{t}</button>{/each}
+    <button class="puce" aria-pressed={periode === 'perso'} onclick={() => (periode = 'perso')}>📅 Dates</button></div>
+  {#if periode === 'perso'}
+    <div class="dates carte">
+      <label>Du<input type="date" bind:value={du} max={C.dayKey(Date.now())} /></label>
+      <label>Au<input type="date" bind:value={au} max={C.dayKey(Date.now())} /></label>
+    </div>
+  {/if}
 
   <section class="carte total">
     <small>Ma part ({p[1].toLowerCase()})</small><b class="chiffre gros recu">{DA(tot('part'))}</b>
@@ -82,8 +100,19 @@
 
   <div class="filtres">{#each TRIS as [v, t]}<button class="puce" aria-pressed={tri === v} onclick={() => (tri = v)}>{t}</button>{/each}</div>
 
+  <div class="filtre-l">
+    <input type="search" placeholder="Chercher un caissier" bind:value={cherche} />
+    <select aria-label="Compte gérant" bind:value={agentF}>
+      <option value="">Tous les comptes</option>
+      {#each agentsListe as a}<option value={a}>{a}</option>{/each}
+      <option value="-">Non reliés</option>
+    </select>
+    <button class="puce" aria-pressed={actifsSeuls} onclick={() => (actifsSeuls = !actifsSeuls)}>Actifs</button>
+    {#if filtre}<button class="puce" onclick={() => { cherche = ''; agentF = ''; actifsSeuls = false; }}>✕</button>{/if}
+  </div>
+
   <section class="carte bloc">
-    <div class="tete"><h2>Classement des caissiers</h2><button class="btn secondaire petit" onclick={exporter} disabled={!lignes.length}>Exporter</button></div>
+    <div class="tete"><h2>Classement des caissiers{filtre ? ' (filtré)' : ''}</h2><button class="btn secondaire petit" onclick={exporter} disabled={!lignes.length}>Exporter</button></div>
     {#each lignes as x, i (x.nom)}
       <div class="rang">
         <span class="num" class:podium={i < 3}>{i + 1}</span>
@@ -94,7 +123,7 @@
               {#each choixTaux(x.taux) as t}<option value={t}>{t} %</option>{/each}
             </select></span>
           <span class="barre"><span style="width:{Math.max(2, (Math.abs(x[tri]) / max) * 100)}%"></span></span>
-          <small class="discret">dépôts {DA(x.depIn)} · retraits {DA(x.depOut)} · net {DA(x.net)}{x.recharge ? ' · rechargé ' + DA(x.recharge) : ''}</small>
+          <small class="discret">{x.agent ? x.agent + ' · ' : ''}dépôts {DA(x.depIn)} · retraits {DA(x.depOut)} · net {DA(x.net)}{x.recharge ? ' · rechargé ' + DA(x.recharge) : ''}</small>
         </span>
       </div>
     {:else}<p class="discret">{site.profitCharge ? '' : 'Aucune donnée pour cette période.'}</p>{/each}
@@ -106,6 +135,11 @@
 {/if}
 
 <style>
+  .dates { display: flex; gap: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .dates label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--encre-2); }
+  .dates input, .filtre-l input, .filtre-l select { min-height: 42px; border-radius: 12px; border: 1px solid var(--bord); background: var(--surface); color: var(--encre); padding: 0 10px; font: inherit; }
+  .filtre-l { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .filtre-l input { flex: 1 1 150px; min-width: 0; }
   .taux { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; }
   .taux select { min-height: 32px; border-radius: 10px; border: 1px solid var(--bord); background: var(--surface); color: var(--encre); padding: 0 8px; font-weight: 600; }
   .filtres { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 4px; }
