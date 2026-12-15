@@ -15,10 +15,16 @@ import java.util.regex.Pattern;
  */
 public class OtpListener extends NotificationListenerService {
     static final Pattern CODE = Pattern.compile("(?<!\\d)(\\d{4,8})(?!\\d)");
-    static final Pattern WORD = Pattern.compile("(?i)code|otp|v[ée]rif|pin|код|парол|كود|رمز");
+    static final Pattern WORD = Pattern.compile("(?i)code|otp|v[ée]rif|pin|auth|код|парол|كود|رمز");
     static volatile String lastPkg = "", lastTitle = "", seenPkg = "", seenTitle = "";
 
     static String knownPkg(android.content.Context c) { return c.getSharedPreferences("mobcash_otp", MODE_PRIVATE).getString("pkg", "§"); }
+
+    /** Nom affiché de l'appli (« Reddy »), le nom de paquet ne contient pas forcément « reddy ». */
+    String appLabel(String pkg) {
+        try { android.content.pm.PackageManager pm = getPackageManager(); return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))); }
+        catch (Exception e) { return ""; }
+    }
 
     static int countCodes(String t) { Matcher m = CODE.matcher(t); int n = 0; while (m.find()) n++; return n; }
 
@@ -48,7 +54,7 @@ public class OtpListener extends NotificationListenerService {
             if (getPackageName().equals(sbn.getPackageName())) return;
             Bundle ex = sbn.getNotification().extras;
             String t = text(ex);
-            boolean reddy = isReddy(sbn.getPackageName(), t) || sbn.getPackageName().equals(knownPkg(this));
+            boolean reddy = isReddy(sbn.getPackageName(), t) || isReddy(appLabel(sbn.getPackageName()), null) || sbn.getPackageName().equals(knownPkg(this));
             boolean waiting = Store.waitingCode();
             boolean ongoing = (sbn.getNotification().flags & Notification.FLAG_ONGOING_EVENT) != 0;
             if (waiting && !ongoing) { seenPkg = sbn.getPackageName(); seenTitle = String.valueOf(ex.getCharSequence(Notification.EXTRA_TITLE)); }
