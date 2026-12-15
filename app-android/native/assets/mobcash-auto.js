@@ -164,7 +164,17 @@
       const p = q.params || {};
       if (q.action === 'tree') return await site('/admin/cashbox/getimperiumtree', { id: SUPERAGENT });
       if (q.action === 'history') return await site('/en/admin/report/imperiumhistory', { datefrom: '', dateFrom: p.dateFrom, dateTo: p.dateTo, agentId: null, fingroupIds: null, kassaIds: p.kassaIds || null });
-      if (q.action === 'read') return await site(p.path, p.body || {});
+      if (q.action === 'read') {
+        // Les rapports du site répondent d'abord {is_polling:true} (avec parfois un guid) : on relance jusqu'au résultat.
+        let j = await site(p.path, p.body || {});
+        for (let i = 0; i < 15 && j && j.is_polling && !j.is_results; i++) {
+          await new Promise((r) => setTimeout(r, 1500));
+          j = await site(p.path, j.guid ? { guid: j.guid } : (p.body || {}));
+        }
+        if (j && typeof j.data === 'string') { try { j.data = JSON.parse(j.data); } catch (_) {} }
+        if (j) delete j.columnsTooltips;
+        return j;
+      }
       if (q.action === 'get') return await getPage(p.path);
       if (q.action === 'discover') {
         const start = await getPage(p.path || '/en/admin/cashbox/imperiumbetstruct');
