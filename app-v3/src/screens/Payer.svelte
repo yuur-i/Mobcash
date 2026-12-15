@@ -1,30 +1,35 @@
 <script lang="ts">
   import { calcul, etat } from '../lib/etat.svelte';
-  import { site, payer, repayer, STATUTS, PLAFOND } from '../lib/site.svelte';
+  import { site, payer, repayer, relier, controle, STATUTS, PLAFOND } from '../lib/site.svelte';
   import { DA, heure } from '../lib/format';
+  import { dayKey } from '../lib/core';
 
   const k = $derived(calcul());
-  // Tous les caissiers payables : ceux des agents actifs, puis ceux du site sans agent.
-  const caissiers = $derived([
-    ...k.actifs.flatMap(a => (a.cash || []).map((c: string) => ({ c, a }))),
-    ...site.seuls.map(c => ({ c, a: null as any }))
-  ]);
-  const reste = (x: { c: string; a: any }) => (x.a ? Math.max(0, Math.round(Number(x.a.c.byCash?.[x.c]) || 0)) : 0);
+  type Item = { c: string; a: any; cm: string };
+  // Caissiers du site, reliés à leur agent et caissier Moby quand on les retrouve.
+  const caissiers = $derived(site.epos.filter(e => !e.del).map(e => {
+    const mc = relier(e.n), a = mc ? k.A.find(x => x.id === mc.a.id) || null : null;
+    return { c: e.n, a, cm: mc?.c || '' } as Item;
+  }).filter(x => (x.a ? !x.a.off && (etat.role === 'proprietaire' || !(etat.perms.ag?.length) || etat.perms.ag.includes(x.a.id)) : etat.role === 'proprietaire')));
+  const reste = (x: Item) => (x.a ? Math.max(0, Math.round(Number(x.a.c.byCash?.[x.cm]) || 0)) : 0);
   const SEMAINE = 7 * 86400000;
   const frequents = $derived.by(() => {
     const n = new Map<string, number>();
-    for (const d of etat.depots) if (!d.x && d.c && d.t > Date.now() - 30 * 86400000) n.set(d.c, (n.get(d.c) || 0) + (d.t > Date.now() - SEMAINE ? 3 : 1));
-    return [...caissiers].sort((x, y) => (n.get(y.c) || 0) - (n.get(x.c) || 0) || reste(y) - reste(x)).slice(0, 6);
+    for (const d of etat.depots) if (!d.x && d.c && d.t > Date.now() - 30 * 86400000) n.set(d.a + '|' + d.c, (n.get(d.a + '|' + d.c) || 0) + (d.t > Date.now() - SEMAINE ? 3 : 1));
+    const f = (x: Item) => (x.a ? n.get(x.a.id + '|' + x.cm) || 0 : 0);
+    return [...caissiers].sort((x, y) => f(y) - f(x) || reste(y) - reste(x)).slice(0, 6);
   });
 
-  let choix = $state<{ c: string; a: any } | null>(null);
-  // Arrivée depuis la fiche d'un agent : caissier déjà choisi.
+  let choix = $state<Item | null>(null);
+  // Arrivée depuis la fiche d'un agent ou d'un caissier du site : caissier déjà choisi.
   $effect(() => {
-    if (etat.preCaissier) { choix = caissiers.find(x => x.c === etat.preCaissier) || null; etat.preCaissier = ''; }
+    if (etat.preCaissier) { const p = etat.preCaissier; choix = caissiers.find(x => x.c === p) || caissiers.find(x => x.cm === p) || null; etat.preCaissier = ''; }
   });
-  let q = $state(''), saisie = $state(''), message = $state(''), envoi = $state(false);
-  const recherche = $derived(q ? caissiers.filter(x => (x.c + ' ' + (x.a?.n || '')).toLowerCase().includes(q.toLowerCase())) : []);
+  let q = $state(''), saisie = $state(''), message = $state(''), envoi = $state(false), accord = $state(false), motif = $state('');
+  const recherche = $derived(q ? caissiers.filter(x => (x.c + ' ' + x.cm + ' ' + (x.a?.n || '')).toLowerCase().includes(q.toLowerCase())) : []);
   const montant = $derived(Number(saisie || 0));
+  const verif = $derived(choix && montant > 0 ? controle(choix.a, choix.cm, montant, accord, motif) : { bloque: '' } as { bloque: string; accord?: string });
+  const closAujourdhui = $derived(!!etat.clos[dayKey(Date.now())] && etat.role === 'proprietaire');
 
   const ROND = [50000, 100000, 200000, 300000, 500000, 1000000];
   const suggestions = $derived.by(() => {
@@ -32,28 +37,29 @@
     // Un paiement sur le site est un dépôt : il augmente la dette de l'agent. On propose donc ses montants habituels, pas son reste dû.
     const out: number[] = [];
     const freq = new Map<number, number>();
-    for (const d of etat.depots) if (!d.x && d.c === choix.c) freq.set(d.m, (freq.get(d.m) || 0) + 1);
+    const ch = choix;
+    for (const d of etat.depots) if (!d.x && ch.a && d.a === ch.a.id && d.c === ch.cm && d.m > 0) freq.set(d.m, (freq.get(d.m) || 0) + 1);
     out.push(...[...freq].sort((x, y) => y[1] - x[1] || y[0] - x[0]).slice(0, 3).map(([m]) => m));
     return [...new Set([...out, ...ROND])];
   });
 
   const touche = (t: string) => {
-    message = '';
+    message = ''; accord = false;
     if (t === '⌫') saisie = saisie.slice(0, -1);
     else if (saisie === '' && t.startsWith('0')) return;
     else if (saisie.length + t.length <= 9) saisie += t;
   };
-  const choisir = (x: { c: string; a: any }) => { choix = x; q = ''; saisie = ''; message = ''; };
+  const choisir = (x: Item) => { choix = x; q = ''; saisie = ''; message = ''; accord = false; motif = ''; };
 
-  function go() {
-    if (!choix || !(montant > 0) || envoi) return;
+  async function go() {
+    if (!choix || !(montant > 0) || envoi || verif.bloque || verif.accord) return;
     envoi = true;
-    message = payer(choix.c, choix.a?.id || null, montant);
-    if (!message) { saisie = ''; choix = null; }
-    setTimeout(() => (envoi = false), 600);
+    message = await payer(choix.c, montant, motif);
+    if (!message) { saisie = ''; choix = null; accord = false; motif = ''; }
+    envoi = false;
   }
-  const libelle = $derived(!choix ? 'Choisissez un caissier' : !(montant > 0) ? 'Choisissez un montant'
-    : (site.connecte ? 'Payer ' : 'Enregistrer seulement ') + DA(montant) + ' à ' + choix.c);
+  const libelle = $derived(!choix ? 'Choisissez un caissier' : !(montant > 0) ? 'Choisissez un montant' : envoi ? 'Envoi…'
+    : 'Payer ' + DA(montant) + ' à ' + choix.c);
   const duJour = $derived(site.paiements.filter(p => p.t >= new Date().setHours(0, 0, 0, 0)));
 </script>
 
@@ -62,8 +68,8 @@
   <div class="tuiles">
     {#each frequents as x (x.c)}
       <button class="tuile" onclick={() => choisir(x)}>
-        <b>{x.c}</b>
-        <small class="discret">{x.a ? x.a.n : 'site seulement'}</small>
+        <b>{x.cm || x.c}</b>
+        <small class="discret">{x.a ? x.a.n : x.c + ' · pas relié'}</small>
         <span class="chiffre" class:rouge={(site.soldes[x.c] || 0) < 10000}>site {DA(site.soldes[x.c] || 0)}</span>
       </button>
     {/each}
@@ -72,7 +78,7 @@
   {#if q}
     <section class="carte">
       {#each recherche as x (x.c)}
-        <button class="rang" onclick={() => choisir(x)}><span class="g"><b>{x.c}</b><small class="discret">{x.a ? x.a.n + ' · ' + x.a.city : 'site seulement'}</small></span>
+        <button class="rang" onclick={() => choisir(x)}><span class="g"><b>{x.cm || x.c}</b><small class="discret">{x.a ? x.a.n + ' · ' + x.c : x.c + ' · pas relié'}</small></span>
           <span class="chiffre" class:dette={reste(x) > 0}>{DA(reste(x))}</span></button>
       {:else}<p class="vide discret">Aucun caissier trouvé.</p>{/each}
     </section>
@@ -80,7 +86,7 @@
 {:else}
   <section class="carte choisi">
     <div class="g"><b class="nom">{choix.c}</b>
-      <small class="discret">{choix.a ? choix.a.n : 'Site seulement, hors dettes'} · solde site {DA(site.soldes[choix.c] || 0)}</small>
+      <small class="discret">{choix.a ? choix.a.n + ' › ' + choix.cm : 'Pas relié à un agent : hors dettes'} · solde site {DA(site.soldes[choix.c] || 0)}</small>
       {#if reste(choix) > 0}<small class="dette">Doit déjà {DA(reste(choix))}</small>{/if}
     </div>
     <button class="btn secondaire" onclick={() => (choix = null)}>Changer</button>
@@ -88,6 +94,10 @@
 
   <div class="montant chiffre" class:vide={!saisie}>{DA(montant)}</div>
   {#if montant > PLAFOND}<p class="alerte">Au-dessus du plafond de {DA(PLAFOND)} : le site refusera.</p>{/if}
+  {#if verif.bloque}<p class="alerte">{verif.bloque}</p>{/if}
+  {#if verif.accord}<p class="alerte">{verif.accord} <button class="btn secondaire" onclick={() => (accord = true)}>Accepter le dépassement</button></p>{/if}
+  {#if closAujourdhui}<input class="recherche" placeholder="Journée clôturée : motif du paiement" bind:value={motif} />{/if}
+  {#if !site.connecte}<p class="discret centre">managment.io n'est pas connecté : le paiement partira dès sa reconnexion.</p>{/if}
 
   <div class="suggestions" aria-label="Montants suggérés">
     {#each suggestions as m (m)}
@@ -108,9 +118,9 @@
   <h2>Paiements du jour</h2>
   {#each duJour as p (p.id)}
     <div class="ligne">
-      <span class="g"><b>{p.caissier}</b><small class="discret">{heure(p.t)}{p.ref ? ' · ' + p.ref : ''}{p.err ? ' · ' + p.err : ''}</small></span>
+      <span class="g"><b>{p.retrait ? 'Retrait · ' : ''}{p.caissier}</b><small class="discret">{heure(p.t)}{p.ref ? ' · ' + p.ref : ''}{p.err ? ' · ' + p.err : ''}</small></span>
       <span class="d"><b class="chiffre">{DA(p.m)}</b><span class="badge {STATUTS[p.statut][1]}">{STATUTS[p.statut][0]}</span></span>
-      {#if p.statut === 'erreur' || (p.statut === 'local' && site.connecte)}
+      {#if !p.retrait && etat.depots.some(d => d.id === p.id) && (p.statut === 'erreur' || (p.statut === 'local' && site.connecte))}
         <button class="btn secondaire petit" onclick={() => repayer(p.id)}>{p.statut === 'erreur' ? 'Re-payer' : 'Payer maintenant'}</button>
       {/if}
     </div>
@@ -120,7 +130,7 @@
 {#if choix}
   <div class="place" aria-hidden="true"></div>
   <div class="barre">
-    <button class="btn principal geant" class:hors={!site.connecte} disabled={!(montant > 0) || envoi || montant > PLAFOND} onclick={go}>{libelle}</button>
+    <button class="btn principal geant" class:hors={!site.connecte} disabled={!(montant > 0) || envoi || montant > PLAFOND || !!verif.bloque || !!verif.accord} onclick={go}>{libelle}</button>
   </div>
 {/if}
 
@@ -150,6 +160,7 @@
   .ligne:last-child { border-bottom: 0; }
   .d { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .petit { min-height: 40px; width: 100%; }
+  .centre { text-align: center; font-size: 13px; }
   .alerte { color: var(--rouge); font-weight: 600; text-align: center; }
   .barre { position: fixed; inset-inline: 0; bottom: calc(68px + env(safe-area-inset-bottom)); padding: 8px 16px; background: linear-gradient(transparent, var(--fond) 30%); z-index: 9; }
   .place { height: 72px; }

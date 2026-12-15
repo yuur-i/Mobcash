@@ -14,6 +14,15 @@
   import Tournee from './screens/Tournee.svelte';
   import Caisse from './screens/Caisse.svelte';
   import Nav from './components/Nav.svelte';
+  import Connexion from './screens/Connexion.svelte';
+  import { live, demarrer } from './lib/live.svelte';
+  import { lireEtat, lireHistorique, viderDemo } from './lib/site.svelte';
+  import { onMount } from 'svelte';
+
+  onMount(() => { demarrer(); });
+  // Après une connexion faite depuis l'écran de connexion.
+  $effect(() => { if (live.mode === 'pret' && !lance) { lance = true; viderDemo(); lireEtat(); lireHistorique(); setInterval(lireEtat, 30000); setInterval(lireHistorique, 300000); } });
+  let lance = false;
 
   appliquer();
   const page = $derived(!route.page || (route.page === 'payer' && !peutPayer()) || (route.page === 'site' && etat.role !== 'proprietaire') ? 'accueil' : route.page);
@@ -21,7 +30,11 @@
   const minutes = $derived(Math.max(1, Math.round((Date.now() - site.depuis) / 60000)));
 </script>
 
-<div class="maquette">Maquette · données d'exemple</div>
+{#if live.mode === 'demarrage' || live.mode === 'connexion' || live.mode === 'code'}
+  <Connexion />
+{:else}
+{#if live.mode === 'demo'}<div class="maquette">Démo · données d'exemple, rien n'est envoyé</div>{/if}
+{#if live.mode === 'pret' && (!live.enLigne || live.attente)}<div class="maquette">{!live.enLigne ? 'Hors ligne · ' : ''}{live.attente ? live.attente + ' saisie(s) en attente d’envoi' : 'nouvel essai automatique'}</div>{/if}
 {#if peutPayer() && page !== 'accueil'}
   <button class="bandeau" class:coupe={!site.connecte} onclick={() => etat.role === 'proprietaire' && aller('site')}>
     <span class="point"></span>
@@ -30,9 +43,11 @@
 {/if}
 <header>
   <h1>{titres[page] || 'Moby'}</h1>
-  <button class="puce" onclick={() => (etat.role = etat.role === 'proprietaire' ? 'operateur' : 'proprietaire')} aria-label="Changer de rôle (maquette)">
-    Vue : {etat.role === 'proprietaire' ? 'adem' : 'Salim'}
-  </button>
+  {#if live.mode === 'demo'}
+    <button class="puce" onclick={() => (etat.role = etat.role === 'proprietaire' ? 'operateur' : 'proprietaire')} aria-label="Changer de rôle (démo)">
+      Vue : {etat.role === 'proprietaire' ? 'adem' : 'Salim'}
+    </button>
+  {:else if live.charge}<span class="discret">Chargement…</span>{/if}
 </header>
 <main>
   {#if page === 'accueil'}<Accueil />
@@ -47,6 +62,7 @@
   {:else}<Accueil />{/if}
 </main>
 <Nav {page} {aller} role={etat.role} paye={peutPayer()} />
+{/if}
 
 <style>
   .maquette { background: var(--retard-doux); color: var(--retard); font-size: 12px; font-weight: 600; text-align: center; padding: 4px 12px; }
