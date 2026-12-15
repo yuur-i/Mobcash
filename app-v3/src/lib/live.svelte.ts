@@ -21,9 +21,29 @@ export async function demarrer() {
   if (localStorage.getItem('moby-demo') === '1') { live.mode = 'demo'; return; }
   sb = createClient(URL, KEY);
   const s = (await sb.auth.getSession()).data.session;
-  if (!s) { live.mode = 'connexion'; return; }
+  if (!s) { oublier(); live.mode = 'connexion'; return; }
+  // Ouverture instantanée : on affiche la dernière copie gardée sur le téléphone, puis on vérifie et on met à jour.
+  if (restaurer(s.user?.id)) { apresConnexion(true); return; }
   await apresConnexion();
 }
+
+/* Copie locale des données (quelques dizaines de Ko) pour ouvrir Moby sans attendre le réseau. */
+const COPIE = 'moby-copie';
+let moi = '';
+function garder() {
+  try { localStorage.setItem(COPIE, JSON.stringify({ uid: moi, dernier, cache, role: etat.role, perms: etat.perms, login: live.login })); } catch (e) { /* stockage plein */ }
+}
+function restaurer(id?: string): boolean {
+  try {
+    const c = JSON.parse(localStorage.getItem(COPIE) || 'null');
+    if (!c || !id || c.uid !== id || !c.cache) return false;
+    moi = id; Object.assign(cache, c.cache); dernier = c.dernier || '';
+    etat.role = c.role; etat.perms = c.perms || {}; etat.permPay = etat.role === 'proprietaire' || !!etat.perms.pay;
+    live.login = c.login || ''; live.mode = 'pret'; live.charge = false;
+    appliquer(); return true;
+  } catch (e) { return false; }
+}
+function oublier() { localStorage.removeItem(COPIE); localStorage.removeItem('moby-site'); }
 
 export async function connecter(email: string, mdp: string) {
   live.erreur = '';
@@ -45,20 +65,30 @@ export async function verifierCode(code: string) {
   await apresConnexion();
 }
 
-async function apresConnexion() {
+async function apresConnexion(depuisCopie = false) {
   try {
     const a = (await sb!.auth.mfa.getAuthenticatorAssuranceLevel()).data;
     if (a && a.nextLevel === 'aal2' && a.currentLevel !== 'aal2' && await facteur()) { live.mode = 'code'; return; }
   } catch (e) { /* pas de double authentification */ }
   const w = await sb!.rpc('whoami');
-  if (w.error || !w.data) { live.erreur = w.error ? 'Base injoignable. Vérifiez Internet.' : 'Ce compte n’a pas d’accès à Moby.'; live.mode = 'connexion'; return; }
+  if (depuisCopie && w.error && horsLigne(w.error)) { live.enLigne = false; ecouter(); return; } // hors ligne : on garde la copie
+  if (w.error || !w.data) { oublier(); live.erreur = w.error ? 'Base injoignable. Vérifiez Internet.' : 'Ce compte n’a pas d’accès à Moby.'; live.mode = 'connexion'; return; }
   etat.role = w.data.role === 'owner' ? 'proprietaire' : 'operateur';
   etat.perms = w.data.perms || {};
   etat.permPay = etat.role === 'proprietaire' || !!etat.perms.pay;
   live.login = String(w.data.login || '').split('@')[0];
-  live.mode = 'pret'; live.charge = true;
-  etat.agents = []; etat.depots = []; etat.paiements = []; etat.tresorerie = []; etat.promesses = []; etat.reglages = { tourMin: 35 }; etat.valides = new Set();
+  try { moi = (await sb!.auth.getSession()).data.session?.user?.id || ''; } catch (e) { /* sans identifiant : pas de copie */ }
+  if (!depuisCopie) {
+    live.mode = 'pret'; live.charge = true;
+    etat.agents = []; etat.depots = []; etat.paiements = []; etat.tresorerie = []; etat.promesses = []; etat.reglages = { tourMin: 35 }; etat.valides = new Set();
+  }
   await tirer();
+  ecouter();
+}
+
+let ecoute = false;
+async function ecouter() {
+  if (ecoute) return; ecoute = true;
   setInterval(tirer, 25000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tirer(); });
   window.addEventListener('online', tirer);
@@ -71,6 +101,7 @@ async function apresConnexion() {
 }
 
 export async function deconnecter() {
+  oublier();
   try { await sb!.auth.signOut(); } catch (e) { /* déjà déconnecté */ }
   location.hash = ''; location.reload();
 }
@@ -96,7 +127,7 @@ export async function tirer() {
       const r = await q; if (r.error) throw r.error;
       prendre(r.data || []); if (!r.data || r.data.length < 1000) break; de += 1000;
     }
-    appliquer(); live.enLigne = true;
+    appliquer(); live.enLigne = true; if (moi) garder();
   } catch (e) { live.enLigne = false; }
   live.charge = false;
 }

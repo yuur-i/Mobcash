@@ -71,9 +71,11 @@
   }
   async function actualiser() {
     actualise = true;
-    if (await nouvelleVersion()) { location.reload(); return; }
-    if (live.mode === 'pret') await Promise.all([tirer(), lireEtat(), lireHistorique(30)]);
-    else await new Promise(ok => setTimeout(ok, 600));
+    // Base d'abord (moins d'une seconde) ; l'historique du site passe par AutoMob et se met à jour en arrière-plan.
+    const version = nouvelleVersion();
+    if (live.mode === 'pret') { lireHistorique(30).then(importAuto); await Promise.all([tirer(), lireEtat()]); }
+    else await new Promise(ok => setTimeout(ok, 300));
+    if (await version) { location.reload(); return; }
     actualise = false;
   }
   function relache() {
