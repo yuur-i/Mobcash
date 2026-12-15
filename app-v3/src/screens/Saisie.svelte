@@ -2,15 +2,21 @@
   import { calcul, etat } from '../lib/etat.svelte';
   import { DA } from '../lib/format';
   import { aller } from '../lib/route.svelte';
+  import { dayKey } from '../lib/core';
+  import { live, ecrire, uid } from '../lib/live.svelte';
+  import { controle } from '../lib/site.svelte';
   const k = $derived(calcul());
   const types = $derived(etat.role === 'proprietaire'
     ? [['dep', 'Dépôt'], ['p', 'Paiement'], ['r', 'Correction']]
-    : [['dep', 'Dépôt'], ['p', 'Encaissé']]);
-  let type = $state('dep'), agent = $state(''), caissier = $state(''), saisie = $state(''), fait = $state('');
+    : etat.perms.enc || live.mode !== 'pret' ? [['dep', 'Dépôt'], ['p', 'Encaissé']] : [['dep', 'Dépôt']]);
+  let type = $state('dep'), agent = $state(''), caissier = $state(''), saisie = $state(''), fait = $state(''), note = $state(''), negatif = $state(false), accord = $state(false), envoi = $state(false), erreur = $state('');
   const a = $derived(k.actifs.find(x => x.id === agent));
   // Saisie directe en DA : plus de « m » (millions de centimes) au clavier.
   const lu = $derived({ v: Number(saisie || 0) });
-  const ok = $derived(!!agent && lu.v > 0);
+  const verif = $derived(a && lu.v > 0 && type === 'dep' ? controle(a, caissier, lu.v, accord, note)
+    : { bloque: etat.clos[dayKey(Date.now())] ? (etat.role !== 'proprietaire' ? 'Journée clôturée par adem : saisie impossible aujourd’hui.' : note.trim().length < 3 ? 'Journée clôturée : écrivez le motif dans la note.' : '') : '' } as { bloque: string; accord?: string });
+  const sansCaissier = $derived(!!(a && a.nm && a.cash?.length && type === 'dep' && !caissier));
+  const ok = $derived(!!agent && lu.v > 0 && !verif.bloque && !verif.accord && !sansCaissier && !envoi);
   const touche = (t: string) => {
     if (t === '⌫') saisie = saisie.slice(0, -1);
     else if (saisie === '' && t.startsWith('0')) return;
@@ -33,14 +39,25 @@
     return [...new Set(out)];
   });
   const resteDu = $derived(a && type !== 'dep' ? Math.round(Number(caissier ? a.c.byCash?.[caissier] : a.c.debt) || 0) : 0);
-  function valider() {
-    if (!ok) return;
-    const ligne: Record<string, any> = { id: crypto.randomUUID(), a: agent, m: lu.v, t: Date.now(), by: etat.role === 'proprietaire' ? 'o' : 's' };
-    if (caissier) ligne.c = caissier;
-    if (type === 'dep') etat.depots = [...etat.depots, { ...ligne, kind: 'dep' }];
-    else etat.paiements = [...etat.paiements, { ...ligne, k: type, ...(type === 'p' && etat.role === 'operateur' ? { col: etat.reglages.colName } : {}) }];
-    fait = (type === 'dep' ? 'Dépôt' : 'Ligne') + ' de ' + DA(lu.v) + ' pour ' + a?.n + ' enregistré.';
-    saisie = ''; caissier = '';
+  async function valider() {
+    if (!ok || !a) return;
+    envoi = true; erreur = '';
+    const t = Date.now(), id = uid(), jour = dayKey(t), m = type === 'r' && negatif ? -lu.v : lu.v, proprio = etat.role === 'proprietaire';
+    const lc = etat.clos[jour] ? { lc: 1 } : {};
+    let ligne: Record<string, any>;
+    if (type === 'dep') ligne = { a: agent, c: caissier, m, t, by: proprio ? 'o' : 's', n: note.trim(), ...lc };
+    else ligne = { k: type, a: agent, m, t, n: note.trim(), ...(proprio ? {} : { by: 's' }), ...(type === 'p' && !proprio ? { col: etat.reglages.colName } : {}), ...(type !== 'r' && caissier ? { c: caissier } : {}), ...lc };
+    if (live.mode === 'pret') {
+      erreur = await ecrire(type === 'dep' ? 'dep' : 'pay', jour, { o: { [id]: ligne } });
+      envoi = false;
+      if (erreur) return;
+    } else {
+      envoi = false;
+      if (type === 'dep') etat.depots = [...etat.depots, { ...ligne, id, day: jour, kind: 'dep' }];
+      else etat.paiements = [...etat.paiements, { ...ligne, id, day: jour }];
+    }
+    fait = (type === 'dep' ? 'Dépôt' : type === 'p' ? 'Paiement' : 'Correction') + ' de ' + DA(Math.abs(m)) + ' pour ' + a.n + ' enregistré.';
+    saisie = ''; caissier = ''; note = ''; negatif = false; accord = false;
   }
 </script>
 
@@ -54,7 +71,7 @@
 </label>
 {#if a && a.cash?.length}
   <div class="types">
-    <button class="puce" aria-pressed={caissier === ''} onclick={() => (caissier = '')}>Compte principal</button>
+    {#if !(a.nm && type === 'dep')}<button class="puce" aria-pressed={caissier === ''} onclick={() => (caissier = '')}>{a.mn || 'Compte principal'}</button>{/if}
     {#each a.cash as c}<button class="puce" aria-pressed={caissier === c} onclick={() => (caissier = c)}>{c}</button>{/each}
   </div>
 {/if}
@@ -73,7 +90,13 @@
   <button class="btn efface large" onclick={() => (saisie = '')}>Effacer</button>
   <button class="btn efface" aria-label="Effacer un chiffre" onclick={() => touche('⌫')}>⌫</button>
 </div>
-<button class="btn principal valider" disabled={!ok} onclick={valider}>Valider</button>
+<input class="note" placeholder="Note (facultatif)" bind:value={note} />
+{#if type === 'r'}<label class="neg"><input type="checkbox" bind:checked={negatif} /> Correction en moins (baisse la dette)</label>{/if}
+{#if sansCaissier}<p class="alerte">Choisissez le caissier qui reçoit ce dépôt.</p>{/if}
+{#if verif.bloque}<p class="alerte">{verif.bloque}</p>{/if}
+{#if verif.accord}<p class="alerte">{verif.accord} <button class="btn secondaire" onclick={() => (accord = true)}>Accepter le dépassement</button></p>{/if}
+{#if erreur}<p class="alerte">{erreur}</p>{/if}
+<button class="btn principal valider" disabled={!ok} onclick={valider}>{envoi ? 'Envoi…' : 'Enregistrer'}</button>
 {#if fait}<p class="recu ok" role="status">{fait} <button class="lien" onclick={() => aller('journal')}>Voir le journal</button></p>{/if}
 
 <style>
@@ -82,6 +105,9 @@
   select { min-height: 48px; border-radius: var(--rayon); border: 1px solid var(--bord); background: var(--surface); padding: 0 12px; font-size: 16px; }
   .ecran { padding: 16px; text-align: end; display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; }
   .montant { font-size: 40px; font-weight: 800; }
+  .note { width: 100%; min-height: 46px; border-radius: 14px; border: 1px solid var(--bord); background: var(--surface); padding: 0 14px; margin-top: 10px; }
+  .neg { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px; }
+  .alerte { color: var(--rouge); font-weight: 600; margin: 8px 0 0; }
   .pave { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .pave .btn { min-height: 58px; font-size: 22px; }
   .pave .efface { font-size: 16px; }

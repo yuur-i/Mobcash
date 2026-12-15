@@ -1,0 +1,169 @@
+/* Mode réel : connexion Supabase (même compte que la v2), lecture de la table docs, écritures par merge_doc,
+   état du site managment.io (app_site_state) et demandes à AutoMob (app_site_request / app_site_result). */
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import * as C from './core';
+import { etat } from './etat.svelte';
+
+const URL = 'https://uaqevoulcbiphgdmwyev.supabase.co';
+const KEY = 'sb_publishable_zQQ97jHFss9D4ETqN23v-Q_NL9zkb5z'; // clé publique (la même que la v2)
+
+export const live = $state({
+  mode: 'demarrage' as 'demarrage' | 'connexion' | 'code' | 'pret' | 'demo',
+  login: '', erreur: '', charge: false, enLigne: true, attente: 0
+});
+
+let sb: SupabaseClient | null = null;
+export const client = () => sb!;
+const cache: Record<string, Record<string, any>> = {};
+let dernier = '';
+
+export async function demarrer() {
+  if (localStorage.getItem('moby-demo') === '1') { live.mode = 'demo'; return; }
+  sb = createClient(URL, KEY);
+  const s = (await sb.auth.getSession()).data.session;
+  if (!s) { live.mode = 'connexion'; return; }
+  await apresConnexion();
+}
+
+export async function connecter(email: string, mdp: string) {
+  live.erreur = '';
+  const r = await sb!.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: mdp });
+  if (r.error) { live.erreur = /invalid/i.test(r.error.message) ? 'E-mail ou mot de passe incorrect.' : /fetch|network/i.test(r.error.message) ? 'Pas de connexion Internet.' : r.error.message; return; }
+  await apresConnexion();
+}
+
+async function facteur() {
+  const f = await sb!.auth.mfa.listFactors();
+  return ((f.data && f.data.totp) || []).find(x => x.status === 'verified');
+}
+export async function verifierCode(code: string) {
+  live.erreur = '';
+  const t = await facteur(); if (!t) return apresConnexion();
+  const c = await sb!.auth.mfa.challenge({ factorId: t.id }); if (c.error) { live.erreur = c.error.message; return; }
+  const v = await sb!.auth.mfa.verify({ factorId: t.id, challengeId: c.data.id, code: code.trim() });
+  if (v.error) { live.erreur = 'Code refusé. Réessayez avec le code affiché maintenant.'; return; }
+  await apresConnexion();
+}
+
+async function apresConnexion() {
+  try {
+    const a = (await sb!.auth.mfa.getAuthenticatorAssuranceLevel()).data;
+    if (a && a.nextLevel === 'aal2' && a.currentLevel !== 'aal2' && await facteur()) { live.mode = 'code'; return; }
+  } catch (e) { /* pas de double authentification */ }
+  const w = await sb!.rpc('whoami');
+  if (w.error || !w.data) { live.erreur = w.error ? 'Base injoignable. Vérifiez Internet.' : 'Ce compte n’a pas d’accès à Moby.'; live.mode = 'connexion'; return; }
+  etat.role = w.data.role === 'owner' ? 'proprietaire' : 'operateur';
+  etat.perms = w.data.perms || {};
+  etat.permPay = etat.role === 'proprietaire' || !!etat.perms.pay;
+  live.login = String(w.data.login || '').split('@')[0];
+  live.mode = 'pret'; live.charge = true;
+  etat.agents = []; etat.depots = []; etat.paiements = []; etat.tresorerie = []; etat.promesses = []; etat.reglages = { tourMin: 35 }; etat.valides = new Set();
+  await tirer();
+  setInterval(tirer, 25000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tirer(); });
+  window.addEventListener('online', tirer);
+  try {
+    sb!.channel('docs').on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, (p: any) => {
+      if (p && p.new && p.new.coll) { prendre([p.new]); appliquer(); }
+    }).subscribe();
+  } catch (e) { /* le rechargement toutes les 25 s suffit */ }
+  if (etat.role !== 'proprietaire') { await vueOperateur(); setInterval(vueOperateur, 60000); }
+}
+
+export async function deconnecter() {
+  try { await sb!.auth.signOut(); } catch (e) { /* déjà déconnecté */ }
+  location.hash = ''; location.reload();
+}
+export function demo(on: boolean) { if (on) localStorage.setItem('moby-demo', '1'); else localStorage.removeItem('moby-demo'); location.reload(); }
+
+function prendre(rows: any[]) {
+  for (const r of rows) {
+    if (!r || !r.coll) continue;
+    (cache[r.coll] = cache[r.coll] || {})[r.id] = r.data || {};
+    if (r.updated_at && r.updated_at > dernier) dernier = r.updated_at;
+  }
+}
+
+/* Recharge ce qui a changé depuis la dernière lecture (par pages de 1000). */
+async function tirer() {
+  if (live.mode !== 'pret') return;
+  await viderFile();
+  try {
+    const depuis = dernier; let de = 0;
+    for (;;) {
+      let q = sb!.from('docs').select('coll,id,data,updated_at').order('updated_at').order('coll').order('id').range(de, de + 999);
+      if (depuis) q = q.gte('updated_at', depuis);
+      const r = await q; if (r.error) throw r.error;
+      prendre(r.data || []); if (!r.data || r.data.length < 1000) break; de += 1000;
+    }
+    appliquer(); live.enLigne = true;
+  } catch (e) { live.enLigne = false; }
+  live.charge = false;
+}
+
+let vueOp: any = null;
+async function vueOperateur() {
+  try { const r = await sb!.rpc('op_view'); if (!r.error && r.data) { vueOp = r.data; appliquer(); } } catch (e) { /* hors ligne */ }
+}
+
+/* Transforme les documents v2 en données de Moby (mêmes règles que la v2). */
+function appliquer() {
+  const ag = cache.agents || {};
+  const supprime = (id: string) => !!(ag[id] && ag[id].del);
+  etat.agents = Object.keys(ag).map(id => ({ ...ag[id], id }));
+  etat.depots = C.flat(cache.dep).filter(d => !supprime(d.a)).map(d => ({ ...d, kind: 'dep' }));
+  etat.paiements = C.flat(cache.pay).filter(d => !supprime(d.a));
+  const own = etat.role === 'proprietaire' ? (cache.own || {}) : { ...(vueOp?.mine || {}), cfg: vueOp?.cfg || {}, prom: vueOp?.prom || {}, clos: vueOp?.clos || {} };
+  const tx: Record<string, any> = {}; for (const k in own) if (!['prom', 'clos', 'cfg'].includes(k)) tx[k] = own[k];
+  etat.tresorerie = C.flat(tx);
+  etat.promesses = C.flat({ prom: own.prom });
+  etat.clos = (own.clos && own.clos.o) || {};
+  etat.reglages = { tourMin: 35, ...(own.cfg || {}), colName: (own.cfg && (own.cfg.colName || own.cfg.opName)) || 'Encaisseur' };
+  const v = new Set<string>(); for (const d in cache.ver || {}) for (const id in (cache.ver[d].o || {})) v.add(id);
+  etat.valides = v;
+}
+
+/* ---------- Écritures : merge_doc, avec file hors ligne (renvoyer deux fois la même fusion ne crée pas de doublon). ---------- */
+const FILE = 'moby-file';
+const lireFile = (): any[] => { try { return JSON.parse(localStorage.getItem(FILE) || '[]'); } catch (e) { return []; } };
+const ecrireFile = (q: any[]) => { if (q.length) localStorage.setItem(FILE, JSON.stringify(q)); else localStorage.removeItem(FILE); live.attente = q.length; };
+const horsLigne = (e: any) => !navigator.onLine || /fetch|network|load failed|timeout/i.test(String((e && (e.message || e.details)) || ''));
+function fusion(a: any, b: any): any { const o = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) ? fusion(o[k] || {}, b[k]) : b[k]; return o; }
+
+async function viderFile() {
+  let q = lireFile();
+  while (q.length) {
+    const it = q[0]; const r = await sb!.rpc('merge_doc', { p_coll: it.c, p_id: it.id, p_patch: it.d });
+    if (r.error && horsLigne(r.error)) break;
+    q.shift(); ecrireFile(q);
+  }
+}
+
+/** Écrit une fusion dans un document v2. Renvoie '' si c'est enregistré (ou gardé hors ligne), sinon un message d'erreur. */
+export async function ecrire(c: string, id: string, patch: any): Promise<string> {
+  if (live.mode !== 'pret') return '';
+  let r: any; try { r = await sb!.rpc('merge_doc', { p_coll: c, p_id: id, p_patch: patch }); } catch (e) { r = { error: e }; }
+  if (r.error && horsLigne(r.error)) {
+    ecrireFile([...lireFile(), { c, id, d: patch, at: Date.now() }]);
+    (cache[c] = cache[c] || {})[id] = fusion(cache[c][id] || {}, patch); appliquer();
+    return '';
+  }
+  if (r.error) return r.error.code === '42501' ? 'Action non autorisée pour ce compte.' : 'Enregistrement impossible. Réessayez.';
+  prendre([{ coll: c, id, data: r.data }]); appliquer();
+  return '';
+}
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ---------- Demandes à AutoMob (lectures à la demande sur managment.io). ---------- */
+export async function demanderSite(action: string, params: any, max = 30000): Promise<any> {
+  const r = await sb!.rpc('app_site_request', { p_action: action, p_params: params });
+  if (r.error) throw new Error('Demande refusée.');
+  const id = r.data, fin = Date.now() + max;
+  while (Date.now() < fin) {
+    await new Promise(ok => setTimeout(ok, 2000));
+    const s = await sb!.rpc('app_site_result', { p_id: id });
+    if (s.data && s.data.status === 'done') return s.data.result;
+    if (s.data && s.data.status === 'error') throw new Error(s.data.error || 'Erreur du site.');
+  }
+  throw new Error('AutoMob n’a pas répondu. Vérifiez qu’il est connecté sur le téléphone.');
+}

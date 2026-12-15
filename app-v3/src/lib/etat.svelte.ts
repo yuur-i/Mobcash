@@ -4,7 +4,7 @@ import * as X from './exemple';
 
 export const etat = $state({
   agents: X.agents, depots: X.depots, paiements: X.paiements, tresorerie: X.tresorerie, promesses: X.promesses,
-  reglages: X.reglages, role: 'proprietaire' as 'proprietaire' | 'operateur', valides: new Set<string>(), preCaissier: '', ficheEpos: '', permPay: true
+  reglages: X.reglages as Record<string, any>, role: 'proprietaire' as 'proprietaire' | 'operateur', valides: new Set<string>(), preCaissier: '', ficheEpos: '', permPay: true, perms: {} as Record<string, any>, clos: {} as Record<string, any>
 });
 
 /** Droit de payer sur le site : adem, ou Salim avec perms.pay=1 (can_pay_site() en base). */
@@ -16,7 +16,8 @@ export function calcul() {
   const now = Date.now();
   const A: C.Agent[] = etat.agents.filter(a => !a.del).map(a => ({ ...a, c: C.calcAgent(a, etat.depots, etat.paiements, now) }) as C.Agent)
     .sort((x, y) => (x.off ? 1 : 0) - (y.off ? 1 : 0) || y.c.debt - x.c.debt);
-  const actifs = A.filter(a => !a.off);
+  const permis = (id: string) => etat.role === 'proprietaire' || !(etat.perms.ag?.length) || etat.perms.ag.includes(id);
+  const actifs = A.filter(a => !a.off && permis(a.id));
   const aValider = etat.depots.filter(d => !d.x && !verifie(d));
   const debut = new Date(); debut.setHours(0, 0, 0, 0);
   const t0 = debut.getTime();

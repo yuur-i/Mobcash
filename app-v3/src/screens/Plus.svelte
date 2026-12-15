@@ -3,6 +3,7 @@
   import { site } from '../lib/site.svelte';
   import { theme, appliquer, PALETTES } from '../lib/theme.svelte';
   import { aller } from '../lib/route.svelte';
+  import { live, deconnecter, demo } from '../lib/live.svelte';
   const proprio = $derived(etat.role === 'proprietaire');
   const entrees = $derived(proprio
     ? [['journal', 'Journal du jour', 'Tout ce qui s’est passé aujourd’hui'], ['caisse', 'Caisse', 'Trésorerie du mois, USDT, dépenses'], ['saisie', 'Saisie manuelle', 'Dépôt ou paiement sans le site'], ['tournee', 'Tournée de Salim', 'Arrêts du jour et encaissements']]
@@ -29,10 +30,24 @@
 
 {#if proprio}
   <h2>Droits de Salim</h2>
-  <label class="carte bloc droit"><input type="checkbox" bind:checked={etat.permPay} /> <span class="g"><b>Payer sur le site</b><small class="discret">Salim voit l'écran Payer, sans le solde du compte maître</small></span></label>
-  <h2>Maquette</h2>
-  <button class="btn secondaire" onclick={() => (site.connecte = !site.connecte)}>Simuler {site.connecte ? 'une coupure du site' : 'le retour du site'}</button>
+  <label class="carte bloc droit"><input type="checkbox" bind:checked={etat.permPay} disabled={live.mode === 'pret'} /> <span class="g"><b>Payer sur le site</b><small class="discret">{live.mode === 'pret' ? 'Se règle dans l’ancienne app, Réglages, accès de Salim' : 'Salim voit l’écran Payer, sans le solde du compte maître'}</small></span></label>
+  {#if live.mode === 'demo'}
+    <h2>Démo</h2>
+    <button class="btn secondaire" onclick={() => (site.connecte = !site.connecte)}>Simuler {site.connecte ? 'une coupure du site' : 'le retour du site'}</button>
+  {/if}
 {/if}
+
+<h2>Compte</h2>
+<section class="carte bloc compte">
+  {#if live.mode === 'pret'}
+    <span class="g"><b>{live.login}</b><small class="discret">{proprio ? 'Propriétaire' : 'Opérateur'}</small></span>
+    <button class="btn" onclick={deconnecter}>Se déconnecter</button>
+  {:else}
+    <span class="g"><b>Mode démo</b><small class="discret">Données d'exemple</small></span>
+    <button class="btn principal" onclick={() => demo(false)}>Se connecter</button>
+  {/if}
+</section>
+<a class="ancienne" href="../v2/">Ouvrir l'ancienne app (v2)</a>
 
 <style>
   h2 { margin-top: 18px; }
@@ -47,6 +62,8 @@
   .modes { display: flex; gap: 8px; margin-top: 10px; }
   .modes .puce { min-height: 40px; }
   .bloc { padding: 14px 16px; }
+  .compte { display: flex; align-items: center; gap: 12px; }
+  .ancienne { display: block; text-align: center; margin: 18px 0 6px; color: var(--encre-2); font-size: 14px; }
   .droit { display: flex; align-items: center; gap: 12px; cursor: pointer; }
   .droit input { width: 22px; height: 22px; accent-color: var(--action); }
 </style>

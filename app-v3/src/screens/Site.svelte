@@ -1,13 +1,24 @@
 <script lang="ts">
   import { etat, peutPayer } from '../lib/etat.svelte';
-  import { site } from '../lib/site.svelte';
+  import { site, relier, retirer, lireHistorique, lireProfit, lireListeEpos } from '../lib/site.svelte';
+  import { live } from '../lib/live.svelte';
+  import { onMount } from 'svelte';
   import { DA, heure, date } from '../lib/format';
   import { route, aller } from '../lib/route.svelte';
   const proprio = $derived(etat.role === 'proprietaire');
   const vue = $derived(route.agent || 'caissiers');
   const ONGLETS = $derived([['caissiers', 'Caissiers'], ['historique', 'Historique'], ...(proprio ? [['profit', 'Profit']] : [])]);
   let q = $state('');
-  const agentDe = (n: string) => etat.agents.find(a => (a.cash || []).includes(n))?.n;
+  const agentDe = (n: string) => { const m = relier(n); return m ? m.a.n + ' › ' + m.c : ''; };
+  const reel = $derived(live.mode === 'pret');
+  onMount(() => { if (reel) { lireHistorique(); if (proprio) lireListeEpos(); } });
+  // Retrait du pré-paiement (propriétaire) : montant puis confirmation.
+  let retrait = $state(''), confirmer = $state(false), msgRetrait = $state(''), envoiR = $state(false);
+  async function faireRetrait(n: string) {
+    envoiR = true; msgRetrait = await retirer(n, Number(retrait || 0)); envoiR = false;
+    if (!msgRetrait) { msgRetrait = 'Retrait envoyé. Il apparaît dans les paiements du jour.'; retrait = ''; }
+    confirmer = false;
+  }
   const liste = $derived(site.epos.filter(e => !e.del && (!q || (e.n + ' ' + e.id + ' ' + (agentDe(e.n) || '')).toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => (site.soldes[a.n] || 0) - (site.soldes[b.n] || 0)));
   const fiche = $derived(site.epos.find(e => e.n === etat.ficheEpos));
@@ -19,8 +30,11 @@
     return [...m];
   });
   let periode = $state(7);
-  const prof = $derived(site.profit.map(p => ({ ...p, net: Math.round((p.mises - p.gains) * periode / 30) , mises: Math.round(p.mises * periode / 30) })).sort((a, b) => b.net - a.net));
-  const total = $derived(prof.reduce((s, p) => s + p.net, 0));
+  const f = (n: number) => Math.round(n * periode / 30);
+  const prof = $derived(site.profit.map(p => site.profitReel ? p : ({ caissier: p.caissier, depIn: f(p.depIn), depOut: f(p.depOut), commission: f(p.commission) })).sort((a, b) => b.commission - a.commission));
+  $effect(() => { if (reel && vue === 'profit' && proprio) lireProfit(periode); });
+  const somme = (k: 'depIn' | 'depOut' | 'commission') => prof.reduce((s, p) => s + p[k], 0);
+  const depuis = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? 'il y a ' + m + ' min' : 'il y a ' + Math.round(m / 60) + ' h'; };
   const payer = (n: string) => { etat.preCaissier = n; aller('payer'); };
 </script>
 
@@ -33,6 +47,29 @@
     <b class="chiffre solde" class:rouge={(site.soldes[fiche.n] || 0) < 10000}>{DA(site.soldes[fiche.n] || 0)}</b>
     {#if peutPayer()}<button class="btn principal plein" onclick={() => payer(fiche.n)}>Payer {fiche.n}</button>{/if}
   </section>
+  {#if fiche.enLigne !== undefined}
+    <section class="carte bloc">
+      <div class="info"><span class="discret">État</span><span class:recu={fiche.enLigne} class:discret={!fiche.enLigne}>{fiche.enLigne ? 'En ligne' : 'Hors ligne'}</span></div>
+      {#if fiche.derniere}<div class="info"><span class="discret">Dernière opération</span><span>{depuis(fiche.derniere)}</span></div>{/if}
+      {#if fiche.compte !== undefined}<div class="info"><span class="discret">Compte EPOS</span><span class="chiffre">{DA(fiche.compte)}</span></div>{/if}
+      {#if fiche.login}<div class="info"><span class="discret">Login caissier</span><span>{fiche.login}</span></div>{/if}
+    </section>
+  {/if}
+  {#if proprio}
+    <section class="carte bloc">
+      <h2>Retirer du pré-paiement</h2>
+      <p class="note discret">L'argent revient sur le compte maître. Ce retrait ne change pas les dettes des agents.</p>
+      <input class="recherche" inputmode="numeric" placeholder="Montant en DA" value={retrait} oninput={(e) => { retrait = (e.currentTarget as HTMLInputElement).value.replace(/\D/g, ''); confirmer = false; msgRetrait = ''; }} />
+      {#if !confirmer}
+        <button class="btn plein" disabled={!(Number(retrait) > 0)} onclick={() => (confirmer = true)}>Retirer {retrait ? DA(Number(retrait)) : ''}</button>
+      {:else}
+        <p class="alerte-r">Retirer {DA(Number(retrait))} de {fiche.n} ? L'argent revient sur le compte maître.</p>
+        <div class="deux-btn"><button class="btn" onclick={() => (confirmer = false)}>Annuler</button>
+          <button class="btn principal" disabled={envoiR} onclick={() => faireRetrait(fiche.n)}>Confirmer le retrait</button></div>
+      {/if}
+      {#if msgRetrait}<p class="note">{msgRetrait}</p>{/if}
+    </section>
+  {/if}
   <section class="carte bloc">
     <h2>Derniers dépôts</h2>
     {#each site.historique.filter(h => h.caissier === fiche.n).slice(0, 8) as h (h.id)}
@@ -59,19 +96,24 @@
     {/each}
   {:else if vue === 'profit' && proprio}
     <div class="filtres">{#each [[1, "Aujourd'hui"], [7, '7 jours'], [30, 'Mois']] as [v, t]}<button class="puce" aria-pressed={periode === v} onclick={() => (periode = Number(v))}>{t}</button>{/each}</div>
-    <section class="carte total"><small class="discret">Profit net sur la période</small><b class="chiffre" class:recu={total >= 0} class:rouge={total < 0}>{DA(total)}</b></section>
+    <section class="carte total"><small class="discret">Commission créditée</small><b class="chiffre recu">{DA(somme('commission'))}</b>
+      <div class="deux"><span><small class="discret">Dépôts joueurs</small><b class="chiffre">{DA(somme('depIn'))}</b></span>
+        <span><small class="discret">Retraits joueurs</small><b class="chiffre">{DA(somme('depOut'))}</b></span></div></section>
     <section class="carte bloc">
       {#each prof as p (p.caissier)}
-        <div class="rang"><span class="g"><b>{p.caissier}</b><small class="discret">mises {DA(p.mises)}</small></span>
-          <b class="chiffre" class:recu={p.net >= 0} class:rouge={p.net < 0}>{p.net >= 0 ? '+' : ''}{DA(p.net)}</b></div>
+        <div class="rang"><span class="g"><b>{p.caissier}</b><small class="discret">dépôts {DA(p.depIn)} · retraits {DA(p.depOut)}</small></span>
+          <b class="chiffre recu">{DA(p.commission)}</b></div>
       {/each}
-      <p class="note discret">Données d'exemple : la page « Profit report » du site sera branchée quand AutoMob saura la lire.</p>
+      {#if site.profitCharge}<p class="note discret">Lecture du rapport sur le site…</p>{/if}
+      {#if site.profitErreur}<p class="note rouge">{site.profitErreur}</p>{/if}
+      <p class="note discret">{site.profitReel ? 'Rapport « Profit report » du site, lu par AutoMob.' : 'Données d’exemple.'} Commission : 5 % des dépôts moins 2 % des retraits.</p>
     </section>
   {:else}
     <input class="recherche" type="search" placeholder="Chercher un caissier, un numéro EPOS, un agent" bind:value={q} />
     <section class="carte">
       {#each liste as e (e.n)}
         <button class="ep" onclick={() => (etat.ficheEpos = e.n)}>
+          <span class="enl" class:on={e.enLigne} title={e.enLigne ? 'En ligne' : 'Hors ligne'}></span>
           <span class="g"><b>{e.n}</b><small class="discret">#{e.id} · {agentDe(e.n) || 'site seulement'}</small></span>
           <b class="chiffre" class:rouge={(site.soldes[e.n] || 0) < 10000}>{DA(site.soldes[e.n] || 0)}</b>
         </button>
@@ -99,5 +141,13 @@
   .plein { width: 100%; margin-top: 12px; min-height: 56px; font-size: 17px; }
   .total { padding: 16px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
   .total b { font-size: 28px; font-weight: 800; }
+  .info { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--bord); }
+  .info:last-child { border-bottom: 0; }
+  .bloc .plein { margin-top: 8px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .deux { display: flex; gap: 16px; margin-top: 8px; } .deux span { display: flex; flex-direction: column; flex: 1; } .deux b { font-size: 16px; }
+  .enl { width: 9px; height: 9px; border-radius: 50%; background: var(--bord); flex: none; } .enl.on { background: #22C55E; }
+  .alerte-r { color: var(--rouge); font-weight: 600; }
+  .deux-btn { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .note { font-size: 12.5px; margin: 10px 0 0; }
 </style>

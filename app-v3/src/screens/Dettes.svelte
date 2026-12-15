@@ -2,13 +2,21 @@
   import { calcul, etat } from '../lib/etat.svelte';
   import { DA } from '../lib/format';
   import { route, aller } from '../lib/route.svelte';
+  import { live, ecrire } from '../lib/live.svelte';
+  import { eposDe } from '../lib/site.svelte';
   import LigneOp from '../components/LigneOp.svelte';
   const k = $derived(calcul());
   let q = $state('');
-  const liste = $derived(k.A.filter(a => !q || (a.n + ' ' + (a.city || '') + ' ' + (a.cash || []).join(' ')).toLowerCase().includes(q.toLowerCase())));
+  const liste = $derived(k.A.filter(a => (etat.role === 'proprietaire' || !(etat.perms.ag?.length) || etat.perms.ag.includes(a.id)) && (!q || (a.n + ' ' + (a.city || '') + ' ' + (a.cash || []).join(' ')).toLowerCase().includes(q.toLowerCase()))));
   const choisi = $derived(k.A.find(a => a.id === route.agent));
-  const valider = () => { k.aValider.forEach(d => etat.valides.add(d.id)); etat.valides = new Set(etat.valides); };
-  const payerCaissier = (c: string) => { etat.preCaissier = c; aller('payer'); };
+  // Même écriture que la v2 : ver/<jour> { o: { id: 1 } }.
+  async function valider() {
+    const par: Record<string, Record<string, number>> = {};
+    k.aValider.forEach(d => { (par[d.day] = par[d.day] || {})[d.id] = 1; etat.valides.add(d.id); });
+    etat.valides = new Set(etat.valides);
+    if (live.mode === 'pret') for (const j in par) await ecrire('ver', j, { o: par[j] });
+  }
+  const payerCaissier = (c: string) => { etat.preCaissier = eposDe(c) || c; aller('payer'); };
   const statut = (a: any) => a.off ? ['désactivé', ''] : a.c.over ? [Math.round(a.c.pct * 100) + ' % de la limite', 'dette'] : a.c.late ? ['retard ' + a.c.since + ' j', 'retard'] : a.c.debt > 0 ? ['en cours', 'recu'] : ['en règle', 'recu'];
 </script>
 
@@ -26,7 +34,7 @@
     <h2>Reste par caissier</h2>
     {#each Object.entries(a.c.byCash) as [c, m]}
       <div class="caissier"><span class="g">{c}</span><b class="chiffre" class:dette={Number(m) > 0} class:recu={Number(m) < 0}>{DA(Number(m))}</b>
-        {#if etat.role === 'proprietaire' && (a.cash || []).includes(c)}<button class="btn secondaire petit" onclick={() => payerCaissier(c)}>Payer</button>{/if}</div>
+        {#if etat.permPay && eposDe(c)}<button class="btn secondaire petit" onclick={() => payerCaissier(c)}>Payer</button>{/if}</div>
     {:else}<p class="discret">Rien à répartir.</p>{/each}
   </section>
   <section class="carte bloc">
@@ -34,12 +42,14 @@
     {#each [...a.c.lines].reverse() as o (o.id)}<LigneOp {o} jour />{/each}
   </section>
 {:else}
+  {#if etat.role === 'proprietaire' || etat.perms.det}
   <section class="kpis">
     <div class="carte kpi"><small class="discret">Dette totale</small><b class="chiffre dette">{DA(k.detteTotale)}</b></div>
     <div class="carte kpi"><small class="discret">En retard</small><b class="chiffre" class:retard={k.retards}>{k.retards}</b></div>
     <div class="carte kpi"><small class="discret">Hors limite</small><b class="chiffre" class:dette={k.horsLimite}>{k.horsLimite}</b></div>
   </section>
-  {#if k.aValider.length && etat.role === 'proprietaire'}
+  {/if}
+  {#if k.aValider.length && (etat.role === 'proprietaire' || etat.perms.val)}
     <section class="carte bloc valider">
       <span class="g"><b>{k.aValider.length} dépôt(s) de Salim à valider</b><small class="discret">{DA(k.aValider.reduce((s, d) => s + d.m, 0))}</small></span>
       <button class="btn principal" onclick={valider}>Valider</button>
@@ -51,7 +61,7 @@
       <button class="agent" class:off={a.off} onclick={() => aller('dettes/' + a.id)}>
         <span class="point {statut(a)[1]}"></span>
         <span class="g"><b>{a.n}</b><small class="discret">{a.city} · {statut(a)[0]}</small></span>
-        <span class="chiffre" class:dette={a.c.debt > 0}>{etat.role === 'proprietaire' ? DA(a.c.debt) : ''}</span>
+        <span class="chiffre" class:dette={a.c.debt > 0}>{etat.role === 'proprietaire' || etat.perms.det ? DA(a.c.debt) : ''}</span>
       </button>
     {/each}
   </section>
