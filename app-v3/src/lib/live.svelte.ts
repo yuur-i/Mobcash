@@ -85,7 +85,7 @@ function prendre(rows: any[]) {
 }
 
 /* Recharge ce qui a changé depuis la dernière lecture (par pages de 1000). */
-async function tirer() {
+export async function tirer() {
   if (live.mode !== 'pret') return;
   await viderFile();
   try {
