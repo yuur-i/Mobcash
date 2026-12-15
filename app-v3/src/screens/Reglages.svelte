@@ -4,6 +4,7 @@
   import { calcul, etat } from '../lib/etat.svelte';
   import { live, ecrire } from '../lib/live.svelte';
   import { DA } from '../lib/format';
+  import * as C from '../lib/core';
   const k = $derived(calcul());
   let q = $state(''), ouvert = $state(''), msg = $state('');
   const liste = $derived(k.A.filter(a => !q || (a.n + ' ' + (a.cash || []).join(' ')).toLowerCase().includes(q.toLowerCase())));
@@ -37,9 +38,14 @@
           <span aria-hidden="true">{ouvert === a.id ? '▴' : '▾'}</span>
         </button>
         {#if ouvert === a.id}
+          {@const sug = C.suggestLimit(a, etat.depots, etat.paiements, Date.now())}
           <div class="detail">
             <label>Limite du compte (DA, 0 = aucune)
               <input class="champ" inputmode="numeric" value={a.lim || ''} onchange={(e) => enregistrer(a.id, { lim: chiffre((e.currentTarget as HTMLInputElement).value) }, 'Limite de ' + a.n)} /></label>
+            {#if sug.lim > 0 && sug.lim !== a.lim}
+              <p class="sugg">Limite conseillée : <b>{DA(sug.lim)}</b> ({sug.why}, 3 jours de dépôts moyens)
+                <button class="btn secondaire petit" onclick={() => enregistrer(a.id, { lim: sug.lim }, 'Limite de ' + a.n)}>Appliquer</button></p>
+            {/if}
             <label>En retard après (jours sans paiement)
               <input class="champ" inputmode="numeric" value={a.days || 3} onchange={(e) => enregistrer(a.id, { days: chiffre((e.currentTarget as HTMLInputElement).value) || 3 }, 'Délai de ' + a.n)} /></label>
             {#each (a.cash || []) as c (c)}
@@ -73,5 +79,6 @@
   label { font-size: 13px; color: var(--encre-2); font-weight: 600; }
   .case { display: flex; gap: 10px; align-items: center; padding: 8px 0; color: var(--encre); font-weight: 500; font-size: 14px; }
   .case input { width: 20px; height: 20px; }
+  .sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; background: var(--action-doux); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }
   .toast { position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 20; background: var(--encre); color: var(--fond); padding: 12px 14px; border-radius: 12px; text-align: center; margin: 0; }
 </style>
