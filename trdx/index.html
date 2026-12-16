@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090d18">
+<title>TRDX Caisse</title>
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TRDX Caisse">
+<style>
+/* ===== Thème « Caisse de nuit » : bleu nuit + or TRDX. Clair disponible dans Plus › Apparence ===== */
+:root{
+  --bg:#090d18;--bg2:#0d1322;--s1:#121a2c;--s2:#19233a;--s3:#22304d;--line:#1f2a44;
+  --tx:#eef2fb;--tx2:#a7b2cb;--mut:#6f7c99;
+  --acc:#f5b301;--acc2:#ffd25a;--accTx:#1a1300;
+  --ok:#22c55e;--okBg:#0f2a1b;--bad:#f43f5e;--badBg:#2d1119;--warn:#f59e0b;--warnBg:#2b2010;--info:#60a5fa;--infoBg:#0f1f38;
+  --r:16px;--r2:12px;--sh:0 10px 30px -12px #0009;
+  --ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.34,1.4,.64,1);
+}
+[data-theme=light]{
+  --bg:#f4f6fb;--bg2:#eef1f8;--s1:#ffffff;--s2:#f1f4fa;--s3:#e5eaf4;--line:#e2e7f1;
+  --tx:#0e1526;--tx2:#46526b;--mut:#7b869d;
+  --acc:#d99a00;--acc2:#b07d00;--accTx:#fff;
+  --okBg:#e7f8ee;--badBg:#fde9ed;--warnBg:#fdf3e0;--infoBg:#e8f1fe;--sh:0 10px 30px -14px #1b2a4a33;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom));overscroll-behavior-y:contain}
+.num{font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--acc)}
+/* en-tête */
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+  background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid transparent;transition:border-color .2s}
+header.sc{border-bottom-color:var(--line)}
+.brand{display:flex;align-items:center;gap:9px;flex:1;min-width:0}
+.brand .lg{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--acc),#ff8a00);display:grid;place-items:center;color:#1a1300;font-weight:900;font-size:15px}
+.brand h1{font-size:17px;margin:0;font-weight:750;letter-spacing:-.3px;white-space:nowrap}
+.brand h1 span{color:var(--mut);font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:99px;background:var(--s2);color:var(--tx2);white-space:nowrap;border:0}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--mut);flex:none}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.dot.bad{background:var(--bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 25%,transparent);animation:pulse 1.6s infinite}
+.dot.warn{background:var(--warn)}
+@keyframes pulse{50%{opacity:.45}}
+/* zone principale + transitions d'écran */
+main{max-width:760px;margin:0 auto;padding:6px 14px 20px;position:relative}
+.view{animation:vin .32s var(--ease) both}
+.view.l{animation-name:vinL}.view.r{animation-name:vinR}
+@keyframes vin{from{opacity:0;transform:translateY(6px)}}
+@keyframes vinL{from{opacity:0;transform:translateX(-22px)}}
+@keyframes vinR{from{opacity:0;transform:translateX(22px)}}
+.stag>*{animation:up .38s var(--ease) both}
+.stag>*:nth-child(2){animation-delay:.03s}.stag>*:nth-child(3){animation-delay:.06s}.stag>*:nth-child(4){animation-delay:.09s}.stag>*:nth-child(5){animation-delay:.12s}.stag>*:nth-child(n+6){animation-delay:.15s}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}
+/* cartes */
+.card{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.card.tap{cursor:pointer;transition:transform .15s var(--ease),background .15s}
+.card.tap:active{transform:scale(.985);background:var(--s2)}
+.hero{position:relative;overflow:hidden;border:0;background:radial-gradient(120% 140% at 100% 0%,color-mix(in srgb,var(--acc) 30%,transparent) 0%,transparent 55%),linear-gradient(160deg,var(--s2),var(--s1));box-shadow:var(--sh)}
+.lbl{font-size:12.5px;color:var(--tx2);font-weight:600}
+.big{font-size:34px;font-weight:800;letter-spacing:-1px;line-height:1.1;margin:4px 0 2px}
+.mid{font-size:22px;font-weight:750;letter-spacing:-.5px}
+.mut{color:var(--mut);font-size:13px}.tx2{color:var(--tx2)}
+.okc{color:var(--ok)}.badc{color:var(--bad)}.warnc{color:var(--warn)}.accc{color:var(--acc)}.infoc{color:var(--info)}
+.sec{display:flex;align-items:baseline;justify-content:space-between;margin:20px 4px 8px}
+.sec h2{font-size:13px;color:var(--tx2);font-weight:700;margin:0;text-transform:uppercase;letter-spacing:.6px}
+.sec a,.sec button{font-size:13px;font-weight:600;color:var(--acc);background:none;border:0;padding:0;text-decoration:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--s1);border:1px solid var(--line);border-radius:var(--r2);padding:12px 13px}
+.hero .stat{background:color-mix(in srgb,var(--bg) 35%,transparent);border-color:transparent}
+.stat .v{font-size:18px;font-weight:750;letter-spacing:-.3px}
+.stat .l{font-size:12px;color:var(--mut);margin-top:1px}
+/* listes */
+.list{padding:4px 14px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row.tap{cursor:pointer}.row.tap:active{opacity:.6}
+.av{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:14px;flex:none;background:var(--s2);color:var(--tx2)}
+.av.in{background:var(--okBg);color:var(--ok)}.av.out{background:var(--infoBg);color:var(--info)}.av.ko{background:var(--badBg);color:var(--bad)}.av.wt{background:var(--warnBg);color:var(--warn)}
+.row .m{flex:1;min-width:0}
+.row .t{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .s{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .e{text-align:right;flex:none}
+.amt{font-weight:750}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--s2);color:var(--tx2)}
+.badge.ok{background:var(--okBg);color:var(--ok)}.badge.bad{background:var(--badBg);color:var(--bad)}.badge.warn{background:var(--warnBg);color:var(--warn)}.badge.info{background:var(--infoBg);color:var(--info)}.badge.acc{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc)}
+.dayh{position:sticky;top:calc(52px + env(safe-area-inset-top));z-index:3;display:flex;justify-content:space-between;align-items:baseline;padding:10px 4px 6px;margin-top:6px;background:var(--bg);font-size:13px;font-weight:700;color:var(--tx2)}
+.dayh span{font-weight:600;color:var(--mut);font-size:12px}
+/* alertes */
+.al{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border-radius:var(--r2);margin-bottom:8px;font-size:13.5px;background:var(--badBg);color:var(--tx)}
+.al.w{background:var(--warnBg)}.al.i{background:var(--infoBg)}
+.al b{display:block}
+.al .ic{font-size:16px;line-height:1.2}
+/* barres / progression */
+.prog{height:8px;border-radius:9px;background:var(--s3);overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--acc),#ff8a00);transition:width .6s var(--ease)}
+.bars{display:flex;align-items:flex-end;gap:6px;height:86px;margin-top:12px}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
+.bars i{display:block;width:100%;border-radius:6px 6px 3px 3px;background:var(--s3);transform-origin:bottom;animation:grow .55s var(--ease) both;min-height:3px}
+.bars div.today i{background:linear-gradient(180deg,var(--acc2),var(--acc))}
+.bars span{font-size:10.5px;color:var(--mut)}
+@keyframes grow{from{transform:scaleY(0)}}
+/* contrôles */
+.seg{display:flex;background:var(--s2);border-radius:12px;padding:3px;gap:2px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:1;border:0;background:none;padding:8px 10px;border-radius:9px;font-size:13px;font-weight:650;color:var(--tx2);white-space:nowrap;transition:background .2s,color .2s}
+.seg button.on{background:var(--s1);color:var(--tx);box-shadow:0 1px 3px #0003}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;scrollbar-width:none;padding-bottom:2px}
+.chips::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line);background:var(--s1);color:var(--tx2);border-radius:99px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap;transition:all .2s}
+.chip.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border:0;border-radius:14px;padding:12px 16px;font-weight:750;font-size:15px;background:var(--acc);color:var(--accTx);transition:transform .12s var(--ease),filter .2s,opacity .2s}
+.btn:active{transform:scale(.97)}.btn:disabled{opacity:.5}
+.btn.s{background:var(--s2);color:var(--tx)}.btn.g{background:none;color:var(--acc);min-height:40px}.btn.d{background:var(--badBg);color:var(--bad)}
+.btn.sm{width:auto;min-height:34px;padding:6px 12px;font-size:13px;border-radius:10px}
+a.btn{text-decoration:none}.btn.lancer{background:color-mix(in srgb,var(--ok) 78%,#000);color:#fff;white-space:nowrap}.btn.sm.full{width:100%;min-height:44px}
+.btns{display:flex;gap:8px;margin-top:12px}.btns>*{flex:1}
+input,select{width:100%;background:var(--s2);border:1.5px solid transparent;color:var(--tx);border-radius:12px;padding:12px 13px;font-size:16px;font-family:inherit;outline:0;transition:border-color .2s}
+input:focus,select:focus{border-color:var(--acc)}
+label.f{display:block;font-size:12.5px;color:var(--tx2);font-weight:650;margin:12px 2px 5px}
+.two{display:flex;gap:10px}.two>*{flex:1;min-width:0}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0}
+.tg{position:relative;width:46px;height:28px;flex:none}.tg input{opacity:0;width:0;height:0}
+.tg i{position:absolute;inset:0;border-radius:99px;background:var(--s3);transition:.25s}
+.tg i:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.25s var(--spring)}
+.tg input:checked+i{background:var(--ok)}.tg input:checked+i:after{transform:translateX(18px)}
+/* navigation */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:12;display:flex;justify-content:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+  background:color-mix(in srgb,var(--bg2) 90%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line)}
+nav .in{display:flex;width:100%;max-width:560px;position:relative}
+nav button{flex:1;position:relative;z-index:1;background:none;border:0;color:var(--mut);padding:6px 0 4px;font-size:11px;font-weight:650;display:flex;flex-direction:column;align-items:center;gap:3px;transition:color .2s}
+nav button svg{width:23px;height:23px;transition:transform .25s var(--spring)}
+nav button.on{color:var(--acc)}nav button.on svg{transform:translateY(-1px) scale(1.08)}
+nav .ind{position:absolute;top:0;height:100%;border-radius:14px;background:color-mix(in srgb,var(--acc) 13%,transparent);transition:left .35s var(--spring),width .35s var(--spring)}
+nav .nb{position:absolute;top:2px;left:calc(50% + 6px);min-width:16px;height:16px;border-radius:9px;background:var(--bad);color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;padding:0 4px}
+/* fiches (bottom sheets) */
+.sb{position:fixed;inset:0;z-index:30;background:#0008;display:flex;align-items:flex-end;justify-content:center;animation:fade .25s both}
+.sb.out{animation:fadeo .22s both}
+.sh{width:100%;max-width:760px;max-height:92vh;overflow:auto;background:var(--bg);border-radius:22px 22px 0 0;padding:8px 16px calc(24px + env(safe-area-inset-bottom));animation:sheet .38s var(--ease) both;overscroll-behavior:contain}
+.sb.out .sh{animation:sheeto .22s ease-in both}
+.sh .hd{position:sticky;top:-8px;z-index:2;background:var(--bg);padding:8px 0 10px;margin:0 -2px}
+.sh .grab{width:40px;height:5px;border-radius:9px;background:var(--s3);margin:0 auto 10px}
+.sh h3{margin:0;font-size:20px;letter-spacing:-.3px}
+.sh .x{position:absolute;right:0;top:14px;width:34px;height:34px;border-radius:50%;border:0;background:var(--s2);font-size:18px;color:var(--tx2)}
+@keyframes fade{from{opacity:0}}@keyframes fadeo{to{opacity:0}}
+@keyframes sheet{from{transform:translateY(100%)}}@keyframes sheeto{to{transform:translateY(100%)}}
+/* divers */
+.empty{text-align:center;color:var(--mut);padding:28px 12px;font-size:14px}
+.empty .ic{font-size:30px;display:block;margin-bottom:6px;opacity:.7}
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));z-index:40;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:11px 16px;border-radius:12px;font-size:14px;font-weight:600;box-shadow:var(--sh);animation:toast .3s var(--spring) both;max-width:90vw}
+@keyframes toast{from{opacity:0;transform:translate(-50%,12px) scale(.96)}}
+.sk{border-radius:10px;background:linear-gradient(90deg,var(--s1) 0%,var(--s2) 50%,var(--s1) 100%);background-size:200% 100%;animation:sk 1.2s infinite linear}
+@keyframes sk{to{background-position:-200% 0}}
+.ptr{position:fixed;top:calc(58px + env(safe-area-inset-top));left:50%;z-index:9;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:var(--s1);box-shadow:var(--sh);display:grid;place-items:center;opacity:0;transform:translateY(-40px);transition:opacity .2s}
+.ptr svg{width:18px;height:18px;color:var(--acc)}
+.ptr.go svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.kv:last-child{border-bottom:0}.kv span:first-child{color:var(--mut)}.kv span:last-child{text-align:right;font-weight:600}
+.login{max-width:380px;margin:0 auto;padding:16vh 20px 40px}
+.login .lg{width:56px;height:56px;border-radius:17px;font-size:26px;margin-bottom:16px}
+.login h1{font-size:28px;margin:0 0 4px;letter-spacing:-.6px}
+.foot{text-align:center;color:var(--mut);font-size:12px;margin-top:14px}
+.stat.tap,.al[data-act],.bars div{cursor:pointer}.stat.tap{transition:transform .15s var(--ease)}.stat.tap:active{transform:scale(.97)}
+.stat.tap .l:after,.card.tap .lbl:after{content:" ›";color:var(--mut)}
+.lks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.lk{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:999px;background:var(--s2);color:var(--tx);font-size:13px;text-decoration:none;cursor:pointer;border:0}
+.lk b{font-weight:700}.lk:after{content:"›";color:var(--mut);margin-left:2px}.lk:active{opacity:.7}.lk.w{background:var(--warnBg);color:var(--warn)}.lk.bad{background:var(--badBg);color:var(--bad)}.lk.ok{background:var(--okBg);color:var(--ok)}
+.jg{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.jg .kv span{font-size:13px}
+.rip{margin-top:10px;display:flex;flex-direction:column;gap:8px}.rip.mut{font-size:13px}.ript{display:flex;flex-direction:column;gap:2px}.ript b{font-size:17px;letter-spacing:.5px;word-break:break-all}.ripimg{width:100%;border-radius:12px;display:block;margin-top:4px;min-height:60px}
+.al[data-act]:active{opacity:.7}.al .go{margin-left:auto;align-self:center;color:var(--mut);font-size:18px}
+.menu .row{cursor:pointer}.menu .row:active{opacity:.6}.chev{color:var(--mut);font-size:20px;line-height:1;margin-left:2px}
+.av.ic{font-size:18px}
+.tl{position:relative;margin:4px 0 0 6px;padding-left:18px;border-left:2px solid var(--s3)}
+.tl div{position:relative;padding:6px 0;font-size:14px}.tl div:before{content:"";position:absolute;left:-24px;top:11px;width:10px;height:10px;border-radius:50%;background:var(--s3)}
+.tl div.on:before{background:var(--ok)}.tl div.cur:before{background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 25%,transparent)}
+.tl div span{color:var(--mut);font-size:12.5px;margin-left:6px}
+.vc{display:flex;gap:12px;align-items:center}.vc .big{font-size:28px}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.pick button{border:1.5px solid var(--line);background:var(--s1);border-radius:12px;padding:10px;text-align:left;font-size:13px;color:var(--tx)}
+.pick .pk{display:flex;flex-direction:column;gap:6px}.pick .pk button{flex:1}.pick .pkl{width:100%;justify-content:center;text-align:center}
+.pick button b{display:block;font-size:14px}.pick button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--s1))}
+.role{display:inline-block;font-size:10px;font-weight:800;padding:2px 7px;border-radius:99px;background:var(--s2);color:var(--tx2);margin-left:6px;vertical-align:middle;text-transform:uppercase;letter-spacing:.5px}
+/* v2.3 performance : pas de backdrop-filter (coûteux dans le WebView Android) */
+header{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--bg)!important}
+nav{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--bg2)!important}
+main.quiet .view,main.quiet .stag>*,main.quiet .bars i{animation:none!important}
+.stag>*:nth-child(n+6){animation:none}
+.card.list .row{content-visibility:auto;contain-intrinsic-size:auto 62px}
+.alh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 2px 8px;font-size:13px;font-weight:700;color:var(--tx2)}
+.alh .chip{padding:5px 10px;font-size:12px}
+.al{position:relative}.alx{border:0;background:none;color:var(--mut);font-size:18px;line-height:1;padding:0 2px 0 6px;align-self:center}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (min-width:700px){.grid.g4{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="ptr" id="ptr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div>
+<script src="vendor/supabase.js"></script>
+<script>
+'use strict';
+/* =====================================================================
+   TRDX Caisse v2 — suivi privé du wallet P2P lk.trdxalger.com
+   Données : 1 appel rpc trdx_app (tout), rafraîchi léger (2 jours) toutes les 30 s.
+   Lecture seule sur TRDX. Écritures : remises, téléphones, réglages, prix des dépôts USDT.
+   ===================================================================== */
+const VERSION = '2.9.5';
+const SB_URL = 'https://cwghajmsadjtibdqjxmr.supabase.co';
+const SB_KEY = 'sb_publishable_A43gJS9XLESpkt2er91z1Q_Xmgnmk5e';
+const TZ = 'Africa/Algiers';
+const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+
+// ---------- état ----------
+// Deux interfaces : adem (propriétaire, tout) et Salim (comptes BaridiMob + virements, sans USDT ni bénéfice)
+const TABS_OWNER = [['home', 'Accueil'], ['hold', 'Titulaires'], ['ops', 'Opérations'], ['gain', 'Bénéfice'], ['plus', 'Plus']];
+const TABS_SALIM = [['vir', 'À virer'], ['cpt', 'Mes comptes'], ['ops', 'Dépôts'], ['plus', 'Plus']];
+const F0 = { per: 'today', st: 'all', type: 'all', acc: 'all', q: '', day: '' };
+const S = {
+  user: null, role: localStorage.getItem('trdx2-role') || null, tab: localStorage.getItem('trdx2-tab') || '', prevTab: null, ready: false, loading: false, err: null, lastFull: 0,
+  d: { state: null, reglages: {}, accounts: [], dettes: [], phones: [], remises: [], versements: [], rappro: [], benef: [], depots: [], ops: [], membres: [], perms: {}, mes_reglages: {}, nom: '' },
+  f: { ...F0 },
+};
+const isOwner = () => S.role === 'owner';
+const TABS = () => isOwner() ? TABS_OWNER : TABS_SALIM;
+const can = (p) => isOwner() || !!(S.d.perms || {})[p];
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const N = (v) => (v === null || v === undefined || v === '') ? null : Number(v);
+const fmt = (n, d = 0) => (n === null || n === undefined || isNaN(n)) ? '–' : Number(n).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/ | /g, ' ');
+const da = (n) => fmt(n) + ' DA';
+const us = (n) => fmt(n, 2) + ' $';
+const sgn = (n) => (Number(n) > 0 ? '+' : '') + da(n);
+const IN = ['prepayment', 'in'], OUT = ['out', 'inverse_out'];
+const WORK = ['confirmed', '3ds_completed', 'waiting_3ds_code', 'processing', 'converted_amount_saved', 'external_processing', 'external_error', 'manual_check'];
+// Formateurs créés une seule fois (en créer un par appel faisait ramer l'app sur 1 500 opérations)
+const FK = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const FHM = new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+const FDD = new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, day: '2-digit', month: '2-digit' });
+const FLONG = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+const FLOC = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+const KC = new Map();
+const dayKey = (d) => { if (typeof d === 'string' && KC.has(d)) return KC.get(d); const k = FK.format(new Date(d)); if (typeof d === 'string') { if (KC.size > 20000) KC.clear(); KC.set(d, k); } return k; };
+const hm = (d) => FHM.format(new Date(d));
+const dd = (d) => FDD.format(new Date(d));
+const dlong = (k) => { const t = today(), y = daysAgo(1); if (k === t) return "Aujourd'hui"; if (k === y) return 'Hier'; return FLONG.format(new Date(k + 'T12:00:00Z')); };
+const ago = (d) => { if (!d) return 'jamais'; const m = Math.round((Date.now() - new Date(d)) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`; };
+const today = () => dayKey(Date.now());
+const daysAgo = (n) => dayKey(Date.now() - n * 864e5);
+const nc = (c) => (/^\d+$/.test(String(c ?? '')) ? ' n°' : ' · ') + esc(c ?? '?');
+const initials = (s) => String(s || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const acc = (id) => S.d.accounts.find(a => a.id === id);
+const accLabel = (id) => { const a = acc(id); return a ? `${esc(a.holder)}${nc(a.comment)}` : (id ? '#' + id : '–'); };
+const accByNumber = (n) => S.d.accounts.find(a => a.number === n);
+const phoneFor = (number) => S.d.phones.find(p => p.account_number === number);
+const stLabel = (s) => s === 'success' ? 'Réussie' : s === 'failed' ? 'Échouée' : s === 'cancel' ? 'Annulée' : s === 'new' ? 'Nouvelle' : WORK.includes(s) ? 'En cours' : s;
+const stBadge = (s) => s === 'success' ? 'ok' : (s === 'failed' || s === 'cancel') ? 'bad' : s === 'new' ? 'acc' : 'info';
+const amtOf = (o) => Number(o.real_dzd ?? o.initial_dzd ?? 0);
+function toast(t) { $$('.toast').forEach(e => e.remove()); const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2600); }
+const haptic = () => { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} };
+// Bouton « Lancer » : ouvre le lien mysuperclick du téléphone et remplit son code tout seul (code relu par trdx_phone_code, propriétaire seulement).
+const lienPhone = (p) => p && p.share_token ? 'https://mysuperclick.com/s/' + encodeURIComponent(p.share_token) : '';
+const btnLancer = (p, cls = '') => lienPhone(p) ? `<a class="btn sm lancer ${cls}" href="${lienPhone(p)}" target="_blank" rel="noopener" data-lancer="${esc(lienPhone(p))}" data-pid="${p.id}" data-tok="${esc(p.share_token)}">▶ Lancer</a>` : '';
+async function lancer(a) {
+  const url = a.dataset.lancer, tok = a.dataset.tok, pid = Number(a.dataset.pid);
+  let code = null;
+  try { const r = await sb.rpc('trdx_phone_code', { p_id: pid }); code = r.error ? null : r.data; } catch (e) {}
+  const iab = window.cordova && window.cordova.InAppBrowser;
+  if (iab) {
+    // APK : navigateur intégré, on déverrouille le lien depuis la page mysuperclick elle-même puis on recharge
+    const ref = iab.open(url, '_blank', 'location=yes,hideurlbar=no,zoom=no,toolbarcolor=#0b1220,closebuttoncolor=#ffffff,navigationbuttoncolor=#ffffff');
+    let fait = false;
+    if (code) ref.addEventListener('loadstop', () => {
+      if (fait) return; fait = true;
+      ref.executeScript({ code: `fetch('/api/share/${tok}/unlock',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify({ password: code }))}}).then(function(r){ if(r.ok) location.reload(); })` });
+    });
+    return;
+  }
+  // Navigateur : impossible de remplir une autre page, on copie le code pour un simple « coller »
+  const w = window.open(url, '_blank', 'noopener');
+  if (code) { try { await navigator.clipboard.writeText(code); toast('Code copié : colle-le sur la page'); } catch (e) { toast('Code : ' + code); } }
+  else if (!w) location.href = url;
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('[data-lancer]'); if (!a) return;
+  e.preventDefault(); e.stopPropagation(); haptic(); lancer(a);
+}, true);
+
+// ---------- thème ----------
+function applyTheme() {
+  const t = localStorage.getItem('trdx2-theme') || 'dark';
+  const eff = t === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t;
+  document.documentElement.dataset.theme = eff;
+  $('meta[name=theme-color]').content = eff === 'light' ? '#f4f6fb' : '#090d18';
+}
+applyTheme();
+
+// ---------- données ----------
+const OPK = ['id', 'operation_id', 'payment_type', 'status', 'account_id', 'customer_name', 'initial_dzd', 'real_dzd', 'usdt', 'rate', 'bonus_usdt', 'created_at', 'completed_at'];
+const opObj = (a) => Object.fromEntries(OPK.map((k, i) => [k, a[i]]));
+// Opérations côté Salim : DA seulement [id, type, statut, compte, client, montant, créée, terminée]
+const SOPK = ['id', 'payment_type', 'status', 'account_id', 'customer_name', 'real_dzd', 'created_at', 'completed_at'];
+const sopObj = (a) => { const o = Object.fromEntries(SOPK.map((k, i) => [k, a[i]])); o.operation_id = o.id; o.initial_dzd = o.real_dzd; return o; };
+async function fetchRole() {
+  const { data, error } = await sb.rpc('trdx_role');
+  if (error) throw error;
+  S.vraiOwner = data === 'owner';
+  S.role = S.vraiOwner && localStorage.getItem('trdx2-vue') === 'salim' ? 'salim' : (data || 'none'); localStorage.setItem('trdx2-role', S.role);
+  if (!TABS().some(t => t[0] === S.tab)) S.tab = TABS()[0][0];
+}
+async function load(full) {
+  if (S.loading) return; S.loading = true;
+  const isFull = full || !S.ready || Date.now() - S.lastFull > 10 * 60000;
+  try {
+    if (!S.role || S.role === 'none' || full === 'role') await fetchRole();
+    if (S.role === 'none') { S.ready = true; return; }
+    const [{ data, error }, rr, ra, rt, rmv] = await Promise.all([isOwner() ? sb.rpc('trdx_app', { p_days: isFull ? 45 : 2 }) : sb.rpc('trdx_salim_app', { p_days: isFull ? 7 : 2 }), sb.rpc('trdx_rips', { p_n: 80 }), isOwner() ? sb.rpc('trdx_attendu') : Promise.resolve({ data: [] }), sb.rpc('trdx_tranches', { p_n: 300 }), sb.rpc('trdx_mouvements2')]);
+    if (error) throw error;
+    const rips = rr && !rr.error ? (rr.data || []) : [];
+    const sig = JSON.stringify([data.state && data.state.pushed_at, (data.ops || []).length, (data.ops || [])[0], data.versements, data.phones, data.dettes, data.remises && data.remises.length, rips, ra && ra.data, rt && rt.data, rmv && rmv.data]);
+    if (!isFull && sig === S.sig) { S.err = null; S.skip = true; return; }
+    S.sig = sig;
+    const ops = (data.ops || []).map(isOwner() ? opObj : sopObj);
+    if (isFull) { S.d.ops = ops; S.lastFull = Date.now(); }
+    else { const m = new Map(S.d.ops.map(o => [o.id, o])); ops.forEach(o => m.set(o.id, o)); S.d.ops = [...m.values()].sort((a, b) => a.created_at < b.created_at ? 1 : -1); }
+    for (const k of ['state', 'reglages', 'accounts', 'dettes', 'phones', 'remises', 'versements', 'rappro', 'benef', 'depots', 'membres', 'perms', 'mes_reglages', 'nom']) S.d[k] = data[k] ?? S.d[k];
+    S.d.mouv = rmv && !rmv.error ? (rmv.data || []) : (S.d.mouv || []);
+    S.d.tranches = rt && !rt.error ? (rt.data || []) : (S.d.tranches || []);
+    S.d.attendu = ra && !ra.error ? (ra.data || []) : (S.d.attendu || []);
+    const rm = new Map(rips.map(r => [String(r.msg_id), r]));
+    for (const v of S.d.versements || []) { const r = rm.get(String(v.msg_id)); if (r) { v.rip_text = r.rip_text; v.rip_path = r.rip_path; } }
+    nouveauxVirements();
+    if (isNative() && !S.notifAsk) { S.notifAsk = 1; tsync('askNotif').catch(() => {}); }
+    S.err = null; S.ready = true;
+    if (isFull) setTimeout(() => { try { localStorage.setItem('trdx2-cache', JSON.stringify({ role: S.role, ...S.d, ops: S.d.ops.slice(0, 1500).map(({ _k, ...o }) => o) })); } catch (e) {} }, 400);
+    S.quiet = !full;
+  } catch (e) { S.err = e.message || String(e); if (full) toast('Erreur : ' + S.err); }
+  finally { S.loading = false; if (!$('.sb') && !S.skip) render(); else renderHeader(); S.quiet = false; S.skip = false; }
+}
+function loadCache() { try { const c = JSON.parse(localStorage.getItem('trdx2-cache') || 'null'); if (c && c.role && c.role === S.role) { delete c.role; Object.assign(S.d, c); S.ready = true; } } catch (e) {} }
+
+// ---------- calculs ----------
+let IDX = { ops: null, byDay: new Map(), stats: new Map() };
+function opsByDay(key) {
+  if (IDX.ops !== S.d.ops) { IDX = { ops: S.d.ops, byDay: new Map(), stats: new Map() }; for (const o of S.d.ops) { const k = o._k || (o._k = dayKey(o.created_at)); let a = IDX.byDay.get(k); if (!a) IDX.byDay.set(k, a = []); a.push(o); } }
+  return IDX.byDay.get(key) || [];
+}
+function dayStats(key) {
+  opsByDay(key); if (IDX.stats.has(key)) return IDX.stats.get(key);
+  const r = dayStats0(key); IDX.stats.set(key, r); return r;
+}
+function dayStats0(key) {
+  const d = opsByDay(key);
+  const ok = d.filter(o => o.status === 'success');
+  const inOk = ok.filter(o => IN.includes(o.payment_type)), outOk = ok.filter(o => OUT.includes(o.payment_type));
+  const fin = d.filter(o => ['success', 'failed', 'cancel'].includes(o.status));
+  return {
+    n: d.length, ok: ok.length, nIn: inOk.length, failed: d.filter(o => o.status === 'failed' || o.status === 'cancel').length,
+    inDzd: inOk.reduce((s, o) => s + amtOf(o), 0), inUsdt: inOk.reduce((s, o) => s + Number(o.usdt || 0), 0),
+    outDzd: outOk.reduce((s, o) => s + amtOf(o), 0), bonus: ok.reduce((s, o) => s + Number(o.bonus_usdt || 0), 0),
+    rate: fin.length ? Math.round(ok.length * 100 / fin.length) : null,
+  };
+}
+function phoneState(p, muet = Number((S.d.reglages || {}).alerte_muet_min || 20)) {
+  if (!p) return { cls: '', dot: '', txt: 'pas de téléphone relié' };
+  if (p.error) return { cls: 'badc', dot: 'bad', txt: p.error };
+  if (p.running === false) return { cls: 'badc', dot: 'bad', txt: 'clicker arrêté' };
+  if (p.balance_at && Date.now() - new Date(p.balance_at) > muet * 60000) return { cls: 'warnc', dot: 'warn', txt: 'rien relevé depuis ' + hm(p.balance_at) };
+  if (p.running) return { cls: 'okc', dot: 'ok', txt: 'clicker en marche' };
+  return { cls: '', dot: '', txt: 'pas encore vérifié' };
+}
+const pending = () => S.d.ops.filter(o => WORK.includes(o.status) || (o.status === 'new' && Date.now() - new Date(o.created_at) < 30 * 60000));
+function syncInfo() {
+  const st = S.d.state; if (!st || !st.pushed_at) return { dot: 'bad', txt: 'Jamais synchronisé' };
+  const min = (Date.now() - new Date(st.pushed_at)) / 60000;
+  if (st.logged_in === false) return { dot: 'bad', txt: 'Déconnecté de TRDX' };
+  if (min > 6) return { dot: 'bad', txt: 'Synchro ' + ago(st.pushed_at) };
+  return { dot: 'ok', txt: hm(st.pushed_at) };
+}
+// Alertes : chacune mène quelque part (data-act = action à ouvrir)
+function watchList() {
+  if (S.w) return S.w; S.w = watchList0(); return S.w;
+}
+function watchList0() {
+  const out = [], st = S.d.state || {}, si = syncInfo(), b = st.balance || {}, rg = S.d.reglages || {};
+  if (isOwner()) {
+    if (si.dot === 'bad') out.push({ k: 'bad', ic: '🔴', t: si.txt, s: 'Ouvre lk.trdxalger.com dans Chrome (script installé) et connecte-toi.', act: 'solde' });
+    const low = Number(rg.alerte_solde_usdt || 0);
+    if (low && b.available !== undefined && b.available < low) out.push({ k: 'bad', ic: '⚠️', t: `Solde USDT bas : ${us(b.available)}`, s: `Seuil ${us(low)}`, act: 'solde' });
+    (st.alerts || []).filter(a => a.status === 'active').forEach(a => out.push({ k: 'w', ic: '🚨', t: a.title, s: a.description, act: 'ext:https://lk.trdxalger.com/' }));
+    const plaf = Number(rg.plafond_dette || 0);
+    const se = seuilEcart();
+    if (se > 0) (S.d.attendu || []).forEach(r => { const ec = Number(r.ecart); if (Math.abs(ec) >= se) out.push({ k: 'w', ic: '🧮', t: `${r.holder} : écart ${sgn(ec)}`, s: 'Solde BaridiMob différent du calcul', act: 'att:' + r.account_id }); });
+    if (plaf) S.d.dettes.filter(d => Number(d.reste) > plaf).forEach(d => out.push({ k: 'w', ic: '💳', t: `${d.holder} doit ${da(d.reste)}`, s: `Plafond ${da(plaf)} dépassé`, act: 'acc:' + d.account_id }));
+  }
+  const muet = Number(rg.alerte_muet_min || 20);
+  S.d.phones.forEach(p => { const ps = phoneState(p, muet); if (ps.dot === 'bad' || ps.dot === 'warn') { const a = accByNumber(p.account_number); out.push({ k: ps.dot === 'bad' ? 'bad' : 'w', ic: '📱', t: `${p.name || 'Téléphone'}${a ? ' · ' + a.holder : ''}`, s: ps.txt, act: 'phone:' + p.id }); } });
+  if (!isOwner()) {
+    const mr = S.d.mes_reglages || {}, hi = Number(mr.baridi_haut || 0), lo = Number(mr.baridi_bas || 0);
+    S.d.phones.forEach(p => { if (p.balance == null) return; const a = accByNumber(p.account_number); if (!a || a.status !== 'active') return;
+      if (hi && p.balance > hi) out.push({ k: 'w', ic: '⬆️', t: `${a.holder} : ${da(p.balance)}`, s: `Au-dessus de ${da(hi)} : pense à vider le compte`, act: 'acc:' + a.id });
+      if (lo && p.balance < lo) out.push({ k: 'w', ic: '⬇️', t: `${a.holder} : ${da(p.balance)}`, s: `Sous ${da(lo)} : un retrait risque d'échouer`, act: 'acc:' + a.id }); });
+  }
+  (S.d.mouv || []).filter(m => m.status === 'active').forEach(m => {
+    const pc = m.limite > 0 ? m.g_total * 100 / m.limite : 0;
+    if (pc >= 80) out.push({ k: pc >= 100 ? 'bad' : 'w', ic: '🏦', t: `${m.holder} : ${Math.round(pc)} % de la limite`, s: pc >= 100 ? 'Utilise un autre compte' : 'Bientôt plein : prévois un autre compte', act: 'mv:' + m.account_id });
+  });
+  const todo = aVirer();
+  if (todo.length) out.push({ k: 'i', ic: '💸', t: `${todo.length} virement${todo.length > 1 ? 's' : ''} à faire · ${da(todo.reduce((x, v) => x + resteOf(v), 0))}`, s: isOwner() ? 'En attente de Salim' : 'Ouvrir les RIP', act: isOwner() ? 'vers' : 'tab:vir' });
+  return out;
+}
+// solde BaridiMob attendu vs réel (owner)
+const attOf = (id) => (S.d.attendu || []).find(r => r.account_id === id);
+const seuilEcart = () => { const v = (S.d.reglages || {}).alerte_ecart; return v == null || v === '' ? 2000 : Number(v); };
+const ecCls = (ec) => Math.abs(ec) < Math.max(1, seuilEcart()) ? 'okc' : ec < 0 ? 'badc' : 'warnc';
+function attSheet(id) {
+  const r = attOf(id), a = acc(id) || {};
+  if (!r) return toast('Pas encore de relevé BaridiMob pour ce compte');
+  const ec = Number(r.ecart);
+  sheet(`<h3>${esc(a.holder || r.holder)}<span class="mut">${nc(a.comment || r.comment)}</span></h3><div class="mut">Solde BaridiMob : attendu et réel</div>`, `
+    <div class="card hero" style="margin-top:6px"><div class="lbl">Écart (réel − attendu)</div><div class="big num ${ecCls(ec)}">${sgn(ec)}</div>
+      <div class="mut">${Math.abs(ec) < Math.max(1, seuilEcart()) ? 'Tout correspond' : ec < 0 ? "Il manque de l'argent sur le compte par rapport au calcul" : "Il y a plus d'argent que prévu sur le compte"}</div></div>
+    <div class="card">
+      ${kv('Solde de départ', `<span class="num">${da(r.base_solde)}</span>`)}${kv('Départ', `${dd(r.base_at)} ${hm(r.base_at)}${r.base_auto ? ' · 1er relevé' : ' · recalé'}`)}
+      ${kv(`+ Dépôts TRDX réussis (${r.nb_ops} op.)`, `<span class="num okc">+${da(r.depots)}</span>`)}
+      ${kv('− Retraits TRDX payés', `<span class="num">−${da(r.retraits)}</span>`)}
+      ${kv(`− Virements / remises (${r.nb_remises})`, `<span class="num">−${da(r.remises)}</span>`)}
+      <div class="kv" style="font-weight:700"><span>= Solde attendu</span><span class="num">${da(r.attendu)}</span></div>
+      <div class="kv" style="font-weight:700"><span>Solde réel (clicker)</span><span class="num">${da(r.reel)}</span></div>
+      ${kv('Relevé', `${dd(r.reel_at)} ${hm(r.reel_at)}`)}</div>
+    <div class="card"><button class="btn s" data-act="nav-att:${id}">Voir les dépôts depuis le départ</button>
+      <button class="btn" id="recal" style="margin-top:10px">Recaler : le solde réel devient le départ</button>
+      <div class="mut" style="margin-top:8px">À faire quand l'écart est expliqué (frais, virement non noté, argent ajouté par le titulaire…). L'écart repart de 0.</div></div>`,
+  (bg, close) => {
+    $('#recal', bg).onclick = async (e) => {
+      const b = e.target; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = `Confirmer : départ = ${da(r.reel)}`; return; }
+      b.disabled = true; const { error } = await sb.rpc('trdx_recaler', { p_account: id });
+      if (error) { b.disabled = false; return toast('Erreur : ' + error.message); }
+      haptic(); toast('Recalé ✓'); close(); load(true);
+    };
+  });
+}
+// versements à faire = postés dans le groupe, pas annulés, virement pas encore fait
+const aVirer = () => S.d.versements.filter(v => (v.status === 'attente' || v.status === 'ok') && !v.fait_at && !v.vu_at);
+const resteAVirer = () => aVirer().reduce((x, v) => x + resteOf(v), 0);
+// clé d'une alerte : elle revient toute seule si son texte change (nouveau montant, nouvelle heure…)
+const alKey = (a) => a.ic + '|' + a.t + '|' + (a.s || '');
+const alertHtml = (a) => `<div class="al ${a.k === 'bad' ? '' : a.k}" ${a.act ? `data-act="${esc(a.act)}"` : ''}><span class="ic">${a.ic}</span><div><b>${esc(a.t)}</b>${esc(a.s || '')}</div>${a.act ? '<span class="go">›</span>' : ''}<button class="alx" data-alhide="${esc(alKey(a))}" aria-label="Masquer">×</button></div>`;
+// Bloc d'alertes : « Réduire » le replie en une ligne (mémorisé), × masque une alerte jusqu'à ce qu'elle change
+function alertsBlock(list) {
+  const hid = JSON.parse(localStorage.getItem('trdx2-alhid') || '[]');
+  const vis = list.filter(a => !hid.includes(alKey(a))), nHid = list.length - vis.length;
+  if (!list.length) return '';
+  const col = localStorage.getItem('trdx2-alcol') === '1', bad = vis.filter(a => a.k === 'bad').length;
+  const head = `<div class="alh"><span>${vis.length ? `${bad ? '🔴' : '⚠️'} ${vis.length} alerte${vis.length > 1 ? 's' : ''}` : '✅ Alertes masquées'}${nHid ? ` <span class="mut">· ${nHid} masquée${nHid > 1 ? 's' : ''}</span>` : ''}</span>
+    <span style="display:flex;gap:6px">${nHid ? '<button class="chip" data-alshow="1">Tout réafficher</button>' : ''}${vis.length ? `<button class="chip" data-alcol="1">${col ? 'Afficher' : 'Réduire'}</button>` : ''}</span></div>`;
+  return `<div class="alb">${head}${col ? '' : vis.map(alertHtml).join('')}</div>`;
+}
+
+// ---------- icônes ----------
+const I = {
+  home: '<path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  hold: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M17 4.5a3.5 3.5 0 0 1 0 7M18.5 14.6c1.8.7 2.9 2.5 3.2 5.4"/>',
+  ops: '<path d="M4 7h12M4 7l3-3M4 7l3 3M20 17H8M20 17l-3-3M20 17l-3 3"/>',
+  gain: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  vir: '<path d="M4 12h13M13 6l6 6-6 6"/><path d="M4 5v14" opacity=".5"/>',
+  dep: '<path d="M12 4v12M6 10l6 6 6-6"/><path d="M5 20h14"/>',
+  cpt: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
+  plus: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+};
+const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
+
+// ---------- rendu principal ----------
+function renderHeader() {
+  const h = $('header'); if (!h) return;
+  const si = syncInfo();
+  $('#syncp').innerHTML = `<span class="dot ${si.dot}"></span>${esc(si.txt)}`;
+}
+function render() {
+  const app = $('#app');
+  if (!S.user) { app.innerHTML = loginView(); bindLogin(); return; }
+  if (document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName) && S.quiet) return; // ne pas couper une saisie
+  if (S.role === 'none') { app.innerHTML = noAccessView(); bindNoAccess(); return; }
+  if (!TABS().some(t => t[0] === S.tab)) S.tab = TABS()[0][0];
+  const si = syncInfo();
+  const idx = TABS().findIndex(t => t[0] === S.tab), pidx = TABS().findIndex(t => t[0] === S.prevTab);
+  const dir = S.prevTab == null || pidx === idx ? '' : pidx < idx ? 'r' : 'l';
+  S.prevTab = S.tab;
+  S.w = null; const nbWatch = watchList().filter(w => w.k === 'bad').length, nbVir = aVirer().length;
+  const V = { home: homeView, hold: holdView, ops: opsView, gain: gainView, plus: plusView, vir: virView, cpt: cptView };
+  const view = !S.ready || !S.role ? skeleton() : (V[S.tab] || V[TABS()[0][0]])();
+  const scrollY = window.scrollY;
+  app.innerHTML = `
+    <header><div class="brand"><div class="lg">T</div><h1>TRDX <span>Caisse</span>${isOwner() ? '' : `<span class="role" ${S.vraiOwner ? 'data-act="vue:moi"' : ''}>${S.vraiOwner ? 'Vue Salim ✕' : esc(S.d.nom || 'Salim')}</span>`}</h1></div>
+      <button class="pill" id="syncp"><span class="dot ${si.dot}"></span>${esc(si.txt)}</button></header>
+    <main class="${S.quiet ? 'quiet' : ''}"><div class="view ${dir}" id="view">${S.err && S.ready ? `<div class="al"><span class="ic">⚠️</span><div><b>Hors ligne</b>${esc(S.err)} · données en cache</div></div>` : ''}${view}</div></main>
+    <nav><div class="in"><div class="ind" id="ind"></div>${TABS().map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${svg(k === 'ops' && !isOwner() ? 'dep' : k)}${l}${(k === 'home' && nbWatch) ? `<span class="nb">${nbWatch}</span>` : (k === 'vir' && nbVir) ? `<span class="nb">${nbVir}</span>` : ''}</button>`).join('')}</div></nav>`;
+  if (!dir) window.scrollTo(0, scrollY);
+  placeInd();
+  $$('nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
+  $('#syncp').onclick = () => { toast('Actualisation…'); load(true); };
+  bindView();
+}
+function placeInd() { const on = $('nav button.on'), ind = $('#ind'); if (on && ind) { ind.style.left = (on.offsetLeft + 6) + 'px'; ind.style.width = (on.offsetWidth - 12) + 'px'; } }
+function go(tab) { if (tab === S.tab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; } haptic(); S.tab = tab; S.lim = 120; localStorage.setItem('trdx2-tab', tab); render(); window.scrollTo(0, 0); }
+const skeleton = () => `<div class="sk" style="height:180px;border-radius:16px;margin:6px 0 12px"></div><div class="grid"><div class="sk" style="height:76px"></div><div class="sk" style="height:76px"></div><div class="sk" style="height:76px"></div><div class="sk" style="height:76px"></div></div><div class="sk" style="height:220px;border-radius:16px;margin-top:14px"></div>`;
+const sec = (t, link) => `<div class="sec"><h2>${t}</h2>${link || ''}</div>`;
+const empty = (ic, t) => `<div class="empty"><span class="ic">${ic}</span>${t}</div>`;
+
+// ---------- Accueil ----------
+function homeView() {
+  const st = S.d.state || {}, b = st.balance || {}, rate = Number(st.rate || 0);
+  const t = dayStats(today()), y = dayStats(daysAgo(1));
+  const bt = S.d.benef.find(r => r.jour === today()) || {}, by = S.d.benef.find(r => r.jour === daysAgo(1)) || {};
+  const w = watchList(), pend = pending();
+  const totalDu = S.d.dettes.reduce((s, d) => s + Math.max(0, Number(d.reste)), 0);
+  const d0 = S.d.depots[0];
+  const days = [...Array(7)].map((_, i) => daysAgo(6 - i)).map(k => ({ k, v: dayStats(k).inDzd }));
+  const mx = Math.max(1, ...days.map(x => x.v));
+  const delta = (a, b2) => b2 ? ` <span class="${a >= b2 ? 'okc' : 'badc'}">${a >= b2 ? '▲' : '▼'} ${Math.abs(Math.round((a - b2) * 100 / b2))}%</span>` : '';
+  return `<div class="stag">
+  <div class="card hero tap" data-act="solde">
+    <div class="lbl">Solde disponible · ${esc(b.alias || 'trade')}</div>
+    <div class="big num" data-count="${Number(b.available || 0)}">${us(b.available)}</div>
+    <div class="mut num">≈ ${da((b.available || 0) * rate)}</div>
+  </div>
+  ${alertsBlock(w)}
+  ${sec("Aujourd'hui")}
+  <div class="grid">
+    <div class="stat tap" data-nav="per=today&st=success&type=in"><div class="v num">${da(t.inDzd)}</div><div class="l">Reçu${delta(t.inDzd, y.inDzd)}</div></div>
+    <div class="stat tap" data-go="gain"><div class="v num ${bcls(bt.benef_usdt)}">${usg(bt.benef_usdt || 0)}</div><div class="l">Bénéfice</div></div>
+  </div>
+  <div class="lks">${lk('data-nav="per=today&st=success&type=in"', 'Dépôts réussis', t.nIn)}${t.failed ? lk('data-nav="per=today&st=failed"', 'Échoués', t.failed, 'w') : ''}${lk('data-act="solde"', 'Taux', fmt(rate, 2))}</div>
+  <div class="card" style="margin-top:12px"><div class="lbl">Reçu sur 7 jours · touche un jour</div>
+    <div class="bars">${days.map(x => `<div class="${x.k === today() ? 'today' : ''}" data-nav="per=day&day=${x.k}&st=success&type=in"><i style="height:${Math.max(3, x.v * 100 / mx)}%" title="${da(x.v)}"></i><span>${x.k.slice(8)}</span></div>`).join('')}</div></div>
+  ${d0 ? `${sec('Recharge USDT en cours', '<a href="#" data-go="gain">Bénéfice ›</a>')}${lotMini(d0)}` : ''}
+  ${pend.length ? `${sec(`En attente (${pend.length})`, '<a href="#" data-gopend>Tout voir ›</a>')}<div class="card list">${pend.slice(0, 6).map(opRow).join('')}</div>` : ''}
+  <div class="card tap" data-go="hold" style="margin-top:12px"><div class="lbl">Solde des comptes BaridiMob</div><div class="big num accc">${da(totalSoldes())}</div></div>
+  </div>`;
+}
+function opRow(o) {
+  const isIn = IN.includes(o.payment_type);
+  const cls = o.status === 'success' ? (isIn ? 'in' : 'out') : (o.status === 'failed' || o.status === 'cancel') ? 'ko' : 'wt';
+  return `<div class="row tap" data-op="${esc(o.id)}"><div class="av ${cls}">${isIn ? '↓' : '↑'}</div><div class="m"><div class="t">${esc(o.customer_name || 'Client')}</div>
+    <div class="s">${isIn ? 'Dépôt' : 'Retrait'} · ${accLabel(o.account_id)} · ${hm(o.created_at)}</div></div>
+    <div class="e"><div class="amt num">${da(amtOf(o))}</div><span class="badge ${stBadge(o.status)}">${stLabel(o.status)}</span></div></div>`;
+}
+
+// ---------- Titulaires ----------
+function soldeOf(d) { const p = phoneFor(d.number); return p && p.balance != null ? Number(p.balance) : null; }
+function totalSoldes() { return S.d.dettes.reduce((s, d) => s + (soldeOf(d) || 0), 0); }
+function holdView() {
+  const tot = totalSoldes(), totDu = S.d.dettes.reduce((s, d) => s + Math.max(0, Number(d.reste)), 0);
+  const depuis = S.d.reglages.dettes_depuis;
+  const rows = [...S.d.dettes].sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || (soldeOf(b) || 0) - (soldeOf(a) || 0));
+  const rp = (id) => S.d.rappro.filter(r => r.account_id === id && r.jour === today())[0];
+  return `<div class="stag">
+  <div class="card hero tap" data-act="vers"><div class="lbl">Solde des comptes BaridiMob · versements</div><div class="big num accc">${da(tot)}</div>
+    <div class="mut">Somme des soldes lus par le clicker</div></div>
+  <div class="lks">${lk('data-act="vers"', 'Dû calculé', da(totDu))}</div>
+  ${rows.length ? rows.map(d => {
+    const p = phoneFor(d.number), ps = phoneState(p), at = attOf(d.account_id);
+    const ec = at ? Number(at.ecart) : null;
+    return `<div class="card tap" data-acc="${d.account_id}"><div style="display:flex;gap:12px;align-items:center">
+      <div class="av" style="background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)">${esc(initials(d.holder))}</div>
+      <div style="flex:1;min-width:0"><div style="font-weight:700">${esc(d.holder)}<span class="mut">${nc(d.comment)}</span></div>
+        <div class="mut">${d.status === 'active' ? `<span class="dot ${ps.dot}" style="display:inline-block;vertical-align:middle;margin-right:5px"></span>${esc(ps.txt)}` : `<span class="badge ${d.status === 'blocked' ? 'bad' : ''}">${d.status === 'blocked' ? 'bloqué' : 'désactivé'}</span>`}</div></div>
+      <div style="text-align:right"><div class="mid num accc">${soldeOf(d) != null ? da(soldeOf(d)) : '–'}</div><div class="mut">solde</div></div></div>
+      ${d.status === 'active' ? `<div class="lks">${p ? lk(`data-act="phone:${p.id}"`, 'Téléphone', '') : ''}${lk(`data-acc="${d.account_id}"`, 'Dû calculé', da(d.reste))}${ec != null ? lk(`data-act="att:${d.account_id}"`, 'Écart', sgn(ec), Math.abs(ec) < Math.max(1, seuilEcart()) ? 'ok' : 'w') : ''}${limPct(d.account_id) != null ? lk(`data-act="mv:${d.account_id}"`, 'Limite', limPct(d.account_id) + ' %', limPct(d.account_id) >= 100 ? 'bad' : limPct(d.account_id) >= 80 ? 'w' : '') : ''}</div>` : ''}${p && lienPhone(p) ? `<div style="display:flex;justify-content:flex-end;margin-top:10px">${btnLancer(p)}</div>` : ''}</div>`;
+  }).join('') : empty('👥', 'Aucun compte')}
+  </div>`;
+}
+function accSheet(id) {
+  const d = S.d.dettes.find(x => x.account_id === id) || {}, a = acc(id) || {};
+  const p = phoneFor(a.number), ps = phoneState(p);
+  const rem = S.d.remises.filter(r => r.account_id === id);
+  const rp = S.d.rappro.filter(r => r.account_id === id).slice(0, 7);
+  const ops = S.d.ops.filter(o => o.account_id === id && o.status === 'success').slice(0, 20);
+  sheet(`<h3>${esc(a.holder)}<span class="mut">${nc(a.comment)}</span></h3><div class="mut">${esc(a.number || '')} ${a.phone ? '· ' + esc(a.phone) : ''}</div>`, `
+    ${can('dettes') ? `<div class="card hero" style="margin-top:6px"><div class="lbl">Solde BaridiMob${p && p.balance_at ? ' · relevé ' + hm(p.balance_at) : ''}</div><div class="big num accc">${p && p.balance != null ? da(p.balance) : '–'}</div>
+      <div class="kv"><span>Dû calculé (reçu − retraits − remises)</span><span class="num">${da(d.reste)}</span></div>
+      <div class="kv"><span>Reçu des clients</span><span class="num">${da(d.recu)}</span></div>
+      <div class="kv"><span>Retraits payés</span><span class="num">${da(d.envoye)}</span></div>
+      <div class="kv"><span>Remises</span><span class="num">${da(d.remis)}</span></div></div>` : ''}
+    ${can('remise') ? `<div class="card"><div class="lbl">Noter une remise</div>
+      <div class="two" style="margin-top:8px"><input id="ramt" class="num" type="number" inputmode="numeric" placeholder="Montant DA"><input id="rnote" placeholder="Note (facultatif)"></div>
+      <div class="chips" style="margin-top:8px">${[10000, 50000, 100000, Math.max(0, Math.round(Number(p && p.balance != null ? p.balance : d.reste || 0)))].filter((v, i, x) => v > 0 && x.indexOf(v) === i).map((v, i, x) => `<button class="chip" data-ra="${v}">${da(v)}${i === x.length - 1 && v > 100000 ? ' (tout)' : ''}</button>`).join('')}</div>
+      <button class="btn" id="radd">Noter la remise</button>
+      <div class="mut" style="margin-top:6px">Montant négatif = ajustement (dette d'avant à ajouter).</div></div>` : ''}
+    ${p ? `<div class="card tap" data-act="phone:${p.id}"><div class="lbl">Téléphone ${esc(p.name || '')}</div><div class="kv"><span>Clicker</span><span class="${ps.cls}">${esc(ps.txt)}</span></div><div class="kv"><span>Solde BaridiMob</span><span class="num">${p.balance != null ? da(p.balance) : '–'}</span></div><div class="kv"><span>Relevé</span><span>${p.balance_at ? dd(p.balance_at) + ' ' + hm(p.balance_at) : '–'}</span></div>${lienPhone(p) ? `<div style="margin-top:10px">${btnLancer(p, 'full')}</div>` : ''}</div>` : ''}
+    ${isOwner() && attOf(id) ? (() => { const r = attOf(id), ec = Number(r.ecart); return `<div class="card tap" data-act="att:${id}"><div class="lbl">Solde BaridiMob attendu</div>${kv('Attendu', `<span class="num">${da(r.attendu)}</span>`)}${kv('Réel', `<span class="num">${da(r.reel)}</span>`)}${kv('Écart', `<b class="num ${ecCls(ec)}">${sgn(ec)}</b>`)}</div>`; })() : ''}
+    ${isOwner() ? `${sec('Rapprochement (7 jours)')}<div class="card list">${rp.length ? rp.map(r => `<div class="row"><div class="m"><div class="t">${dlong(r.jour)}</div><div class="s">TRDX ${da(r.trdx_depots)} (${r.trdx_nb}) · Baridi ${r.variation == null ? '–' : sgn(r.variation)}</div></div><div class="e"><div class="amt num ${r.ecart == null ? '' : Math.abs(r.ecart) < 1 ? 'okc' : r.ecart < 0 ? 'badc' : 'warnc'}">${r.ecart == null ? '–' : sgn(r.ecart)}</div><div class="s">écart</div></div></div>`).join('') : empty('📊', 'Pas de relevé')}</div>` : ''}
+    ${can('dettes') ? `${sec(`${isOwner() ? 'Remises' : 'Virements notés'} (${rem.filter(r => !r.cancelled).length})`)}<div class="card list">${rem.length ? rem.map(r => `<div class="row"><div class="m"><div class="t num" style="${r.cancelled ? 'text-decoration:line-through;opacity:.5' : ''}">${da(r.amount)}</div><div class="s">${dd(r.at)} ${hm(r.at)}${r.note ? ' · ' + esc(r.note) : ''}</div></div><div class="e">${r.cancelled ? '<span class="badge">annulée</span>' : isOwner() ? `<button class="btn d sm" data-cancel="${r.id}">Annuler</button>` : ''}</div></div>`).join('') : empty('💸', 'Aucune remise')}</div>` : ''}
+    ${can('depots') ? `${sec('Derniers dépôts reçus', `<a href="#" data-nav="per=7&st=success&acc=${id}">Tout voir ›</a>`)}<div class="card list">${ops.length ? ops.map(opRow).join('') : empty('📭', 'Aucun')}</div>` : ''}`,
+  (bg, close) => {
+    $$('[data-ra]', bg).forEach(c => c.onclick = () => { $('#ramt', bg).value = c.dataset.ra; haptic(); });
+    if ($('#radd', bg)) $('#radd', bg).onclick = async () => {
+      const amt = Number($('#ramt', bg).value); if (!amt) return toast('Entre un montant');
+      $('#radd', bg).disabled = true;
+      const { error } = isOwner() ? await sb.from('trdx_remises').insert({ account_id: id, amount: amt, note: $('#rnote', bg).value || null })
+        : await sb.rpc('trdx_salim_remise', { p_account: id, p_amount: amt, p_note: $('#rnote', bg).value || null });
+      if (error) { $('#radd', bg).disabled = false; return toast('Erreur : ' + error.message); }
+      haptic(); toast('Remise notée'); close(); load(true);
+    };
+    $$('[data-cancel]', bg).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
+      const { error } = await sb.from('trdx_remises').update({ cancelled: true }).eq('id', b.dataset.cancel);
+      if (error) return toast('Erreur : ' + error.message); toast('Remise annulée'); close(); load(true);
+    });
+  });
+}
+
+// ---------- Opérations ----------
+function filteredOps() {
+  const f = S.f; let from = null, to = null;
+  if (f.per === 'today') from = to = today(); else if (f.per === 'yest') from = to = daysAgo(1); else if (f.per === 'day' && f.day) from = to = f.day;
+  else if (f.per === '7') from = daysAgo(6); else if (f.per === '30') from = daysAgo(29);
+  const q = f.q.trim().toLowerCase();
+  return S.d.ops.filter(o => {
+    const k = o._k || (o._k = dayKey(o.created_at));
+    if (from && k < from) return false; if (to && k > to) return false;
+    if (f.type === 'in' && !IN.includes(o.payment_type)) return false;
+    if (f.type === 'out' && !OUT.includes(o.payment_type)) return false;
+    if (f.st === 'success' && o.status !== 'success') return false;
+    if (f.st === 'failed' && !['failed', 'cancel'].includes(o.status)) return false;
+    if (f.st === 'pending' && !(o.status === 'new' || WORK.includes(o.status))) return false;
+    if (f.acc !== 'all' && String(o.account_id) !== f.acc) return false;
+    if (q && !((o.customer_name || '').toLowerCase().includes(q) || String(o.operation_id).includes(q) || String(amtOf(o)).includes(q))) return false;
+    return true;
+  });
+}
+const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${S.f[key] === v ? 'on' : ''}" data-f="${key}" data-v="${v}">${l}</button>`).join('')}</div>`;
+const chipsF = (key, opts) => `<div class="chips">${opts.map(([v, l]) => `<button class="chip ${S.f[key] === v ? 'on' : ''}" data-f="${key}" data-v="${v}">${l}</button>`).join('')}</div>`;
+function opsView() {
+  const list = filteredOps(), ok = list.filter(o => o.status === 'success');
+  const dzd = ok.reduce((s, o) => s + amtOf(o) * (IN.includes(o.payment_type) ? 1 : -1), 0);
+  const usdt = ok.reduce((s, o) => s + Number(o.usdt || 0), 0), bonus = ok.reduce((s, o) => s + Number(o.bonus_usdt || 0), 0);
+  let html = '', cur = '';
+  S.lim = S.lim || 120;
+  list.slice(0, S.lim).forEach(o => {
+    const k = o._k;
+    if (k !== cur) { if (cur) html += '</div>'; cur = k; const ds = dayStats(k); html += `<div class="dayh">${dlong(k)}<span class="num">${da(ds.inDzd)} · ${ds.ok}/${ds.n}</span></div><div class="card list">`; }
+    html += opRow(o);
+  });
+  if (cur) html += '</div>';
+  const own = isOwner();
+  if (!own && !can('depots')) return `<div class="card">${empty('🔒', "adem n'a pas ouvert les dépôts pour toi.")}</div>`;
+  return `${seg('per', [['today', "Aujourd'hui"], ['yest', 'Hier'], ['7', '7 j'], ...(own ? [['30', '30 j']] : []), ['all', 'Tout']])}
+    ${S.f.per === 'day' && S.f.day ? `<div class="chips"><button class="chip on" data-f="per" data-v="all">📅 ${dlong(S.f.day)} ✕</button></div>` : ''}
+    ${chipsF('st', [['all', 'Tous'], ['success', 'Réussies'], ['pending', 'En attente'], ['failed', 'Échouées']])}
+    <div class="two" style="margin-bottom:10px"><select id="facc"><option value="all">Tous les comptes</option>${S.d.accounts.map(a => `<option value="${a.id}" ${S.f.acc === String(a.id) ? 'selected' : ''}>${esc(a.holder)}${nc(a.comment)}</option>`).join('')}</select>
+    <select id="ftype"><option value="all">Dépôts + retraits</option><option value="in" ${S.f.type === 'in' ? 'selected' : ''}>Dépôts</option><option value="out" ${S.f.type === 'out' ? 'selected' : ''}>Retraits</option></select></div>
+    <input id="fq" type="search" placeholder="🔍  Client, montant, n° d'opération" value="${esc(S.f.q)}" style="margin-bottom:12px">
+    <div class="grid ${own ? 'g4' : ''}" style="margin-bottom:4px">
+      <div class="stat tap" data-f="st" data-v="all"><div class="v num">${list.length}</div><div class="l">Opérations · ${ok.length} réussies</div></div>
+      <div class="stat tap" data-f="st" data-v="success"><div class="v num">${da(dzd)}</div><div class="l">DA net réussis</div></div>
+      ${own ? `<div class="stat tap" data-go="gain"><div class="v num">${us(usdt)}</div><div class="l">USDT</div></div>
+      <div class="stat tap" data-go="gain"><div class="v num okc">+${us(bonus)}</div><div class="l">Bonus</div></div>` : ''}</div>
+    <button class="btn g" id="csv">⤓ Exporter en CSV</button>
+    ${list.length ? html : empty('🔎', 'Aucune opération pour ces filtres')}
+    ${list.length > S.lim ? `<button class="btn s" id="more" style="margin-top:6px">Voir ${Math.min(120, list.length - S.lim)} de plus (${list.length - S.lim} restantes)</button>` : ''}`;
+}
+const trdxOpUrl = (o) => 'https://lk.trdxalger.com/operations/' + encodeURIComponent(String(o.operation_id || ''));
+function opSheet(id) {
+  const o = S.d.ops.find(x => String(x.id) === String(id)); if (!o) return;
+  const kv = (l, v) => `<div class="kv"><span>${l}</span><span>${v}</span></div>`;
+  sheet(`<h3>${esc(o.customer_name || 'Client')}</h3><div class="mut">${IN.includes(o.payment_type) ? 'Dépôt' : 'Retrait'} · <span class="badge ${stBadge(o.status)}">${stLabel(o.status)}</span></div>`, `
+    <div class="card hero" style="margin-top:6px"><div class="lbl">Montant reçu</div><div class="big num">${da(o.real_dzd ?? o.initial_dzd)}</div>${isOwner() ? `<div class="mut num">${us(o.usdt)} au taux ${fmt(o.rate, 2)}</div>` : ''}</div>
+    <div class="card">${isOwner() ? kv('Montant demandé', `<span class="num">${da(o.initial_dzd)}</span>`) + kv('Bonus', `<span class="num okc">+${us(o.bonus_usdt)}</span>`) + (() => { const b = opBenef(o); return b ? kv('USDT retiré du solde', `<span class="num">${us(b.ret)}</span>`) + kv("Prix d'achat (recharge)", `<span class="num">${fmt(b.p, 2)}</span>`) + kv('<b>Bénéfice</b>', `<span class="num ${bcls(b.bu)}">${usg(b.bu)} · ${sgn(Math.round(b.bd))}</span>`) : ''; })() : ''}<div class="kv tap" data-act="acc:${o.account_id}"><span>Compte</span><span>${accLabel(o.account_id)} ›</span></div>
+      ${kv('Créée', dd(o.created_at) + ' ' + hm(o.created_at))}${o.completed_at ? kv('Terminée', dd(o.completed_at) + ' ' + hm(o.completed_at)) : ''}${kv('N° opération', isOwner() ? `<a class="lk" data-ext="${trdxOpUrl(o)}" style="font-size:12px">${esc(o.operation_id)}</a>` : `<span style="font-size:12px">${esc(o.operation_id)}</span>`)}</div>
+    ${isOwner() ? `<button class="btn s" style="margin-top:10px" data-ext="${trdxOpUrl(o)}">Voir sur TRDX ↗</button>` : ''}`);
+}
+function exportCsv() {
+  const rows = [['date', 'heure', 'type', 'statut', 'client', 'compte', 'demande_dzd', 'recu_dzd', 'usdt', 'taux', 'bonus_usdt', 'operation_id']];
+  filteredOps().forEach(o => rows.push([dayKey(o.created_at), hm(o.created_at), o.payment_type, o.status, o.customer_name || '', (acc(o.account_id) || {}).holder || '', o.initial_dzd ?? '', o.real_dzd ?? '', o.usdt ?? '', o.rate ?? '', o.bonus_usdt ?? '', o.operation_id]));
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = `trdx-${today()}.csv`; a.click();
+}
+
+// ---------- Bénéfice (v2.5) : par transaction BaridiMob réussie, en $ et en DA ----------
+// USDT retiré = USDT de l'opération − bonus rendu · prix d'achat = taux P2P TRDX à ton dernier dépôt USDT
+// bénéfice $ = DA reçus ÷ prix − USDT retiré · bénéfice DA = DA reçus − USDT retiré × prix
+const usg = (n) => (Number(n) > 0 ? '+' : '') + us(n);
+const bcls = (n) => Number(n || 0) >= 0 ? 'okc' : 'badc';
+function prixAt(t) { const ls = S.d.depots || []; for (const l of ls) if (l.at <= t && l.prix != null) return Number(l.prix); return null; }
+function opBenef(o) {
+  if (o.status !== 'success' || !IN.includes(o.payment_type) || !(Number(o.usdt) > 0)) return null;
+  const t = o.completed_at || o.created_at, dep = (S.d.reglages || {}).benefice_depuis;
+  if (dep && t < dep) return null;
+  const p = prixAt(t); if (!p) return null;
+  const d = amtOf(o), b = Number(o.bonus_usdt || 0), ret = Number(o.usdt) - b;
+  return { p, d, b, u: Number(o.usdt), ret, bu: d / p - ret, bd: d - ret * p };
+}
+const benefSum = (rows) => rows.reduce((a, r) => ({ bu: a.bu + Number(r.benef_usdt || 0), bd: a.bd + Number(r.benef_dzd || 0), d: a.d + Number(r.dzd || 0), u: a.u + Number(r.usdt || 0), ret: a.ret + Number(r.usdt_retire || 0), bo: a.bo + Number(r.bonus_usdt || 0), n: a.n + Number(r.nb || 0) }), { bu: 0, bd: 0, d: 0, u: 0, ret: 0, bo: 0, n: 0 });
+function gainView() {
+  const rows = S.d.benef || [], t = benefSum(rows), m = benefSum(rows.filter(r => r.jour.slice(0, 7) === today().slice(0, 7)));
+  const bt = rows.find(r => r.jour === today()) || {}, depuis = S.d.reglages.benefice_depuis;
+  const mx = Math.max(1, ...rows.slice(0, 14).map(r => Math.abs(Number(r.benef_usdt || 0))));
+  const last = S.d.ops.filter(o => opBenef(o)).slice(0, 25);
+  return `<div class="stag">
+  <div class="card hero tap" data-act="reg"><div class="lbl">Bénéfice${depuis ? ' depuis le ' + dd(depuis) + ' ' + hm(depuis) : ''}</div>
+    <div class="big num ${bcls(t.bu)}">${usg(t.bu)}</div><div class="mut num">${sgn(t.bd)} · ${t.n} transactions</div></div>
+  <div class="lks">${lk('data-nav="per=today&st=success&type=in"', "Aujourd'hui", usg(bt.benef_usdt || 0))}${lk('data-act="calc"', 'Ce mois', usg(m.bu))}${lk('data-act="calc"', 'Comment c\'est calculé', '')}</div>
+  <template id="calc-tpl"><div class="card"><div class="lbl">À chaque transaction BaridiMob réussie</div>
+    <div class="kv"><span>USDT de l'opération</span><span class="num">${us(t.u)}</span></div>
+    <div class="kv"><span>− bonus rendu par TRDX</span><span class="num okc">${us(t.bo)}</span></div>
+    <div class="kv"><span>= USDT retiré de ton solde</span><span class="num">${us(t.ret)}</span></div>
+    <div class="kv"><span>DA reçus ÷ ton prix d'achat</span><span class="num">${us(t.ret + t.bu)}</span></div>
+    <div class="kv"><span><b>Bénéfice</b></span><span class="num ${bcls(t.bu)}">${usg(t.bu)} · ${sgn(t.bd)}</span></div>
+    ${(() => { const L = (S.d.depots || []).map(lotSplit).filter(Boolean), tx = L.reduce((a, x) => a + x.tauxD, 0), bo = L.reduce((a, x) => a + x.bonusD, 0); return L.length ? `<div class="kv"><span>dont taux de change (recharges)</span><span class="num ${bcls(tx)}">${sgn(Math.round(tx))}</span></div><div class="kv"><span>dont bonus TRDX</span><span class="num okc">${sgn(Math.round(bo))}</span></div>` : ''; })()}
+    <div class="mut" style="margin-top:6px">Prix d'achat = ton prix Bybit (${fmt((S.d.reglages || {}).prix_achat_defaut || 0, 2)}), modifiable par recharge. Taux TRDX en direct : ${fmt(S.d.state?.rate, 2)}.</div></div></template>
+  ${sec('Dernières transactions', `<a href="#" data-nav="per=today&st=success&type=in">Tout voir ›</a>`)}
+  <div class="card list">${last.length ? last.map(o => { const b = opBenef(o); return `<div class="row tap" data-op="${esc(o.id)}"><div class="av in">↓</div><div class="m"><div class="t">${da(b.d)} <span class="mut">· ${esc(o.customer_name || 'Client')}</span></div><div class="s">${accLabel(o.account_id)} · ${hm(o.completed_at || o.created_at)}</div></div><div class="e"><div class="amt num ${bcls(b.bu)}">${usg(b.bu)}</div></div></div>`; }).join('') : empty('📈', 'Aucune transaction réussie depuis le départ')}</div>
+  ${sec('Par recharge TRDX (dépôt USDT)')}
+  ${S.d.depots.length ? S.d.depots.map(lotMini).join('') : `<div class="card">${empty('💰', 'Aucun dépôt USDT détecté. Installe le script v1.1 dans Chrome.')}</div>`}
+  ${sec('Par jour')}
+  ${rows.length ? `<div class="card"><div class="lbl">Bénéfice en $ · touche un jour</div><div class="bars">${rows.slice(0, 14).reverse().map(r => `<div class="${r.jour === today() ? 'today' : ''}" data-nav="per=day&day=${r.jour}&st=success&type=in"><i style="height:${Math.max(3, Math.abs(Number(r.benef_usdt || 0)) * 100 / mx)}%;${Number(r.benef_usdt) < 0 ? 'background:var(--bad)' : ''}"></i><span>${r.jour.slice(8)}</span></div>`).join('')}</div></div>
+  <div class="card list">${rows.map(r => `<div class="row tap" data-nav="per=day&day=${r.jour}&st=success&type=in"><div class="m"><div class="t">${dlong(r.jour)}</div><div class="s">${r.nb} transactions</div></div><div class="e"><div class="amt num ${bcls(r.benef_usdt)}">${usg(r.benef_usdt)}</div></div></div>`).join('')}</div>` : `<div class="card">${empty('📈', 'Aucune transaction depuis le départ')}</div>`}
+  </div>`;
+}
+// part « taux de change » d'une recharge : USDT vendus au taux TRDX de chaque opération contre le prix P2P du jour de la recharge
+function lotSplit(d) {
+  const u = Number(d.usdt_vendus || 0), p = Number(d.prix || 0); if (!u || !p) return null;
+  const tauxD = Number(d.dzd) - u * p, bonusD = Number(d.bonus_usdt || 0) * p;
+  return { vente: Number(d.dzd) / u, tauxD, tauxU: tauxD / p, bonusD };
+}
+const benRow = (o) => { const b = opBenef(o); if (!b) return opRow(o); return `<div class="row tap" data-op="${esc(o.id)}"><div class="av in">↓</div><div class="m"><div class="t">${da(b.d)} <span class="mut">· ${esc(o.customer_name || 'Client')}</span></div><div class="s num">${us(b.ret)} retirés · bonus ${us(b.b)} · ${hm(o.completed_at || o.created_at)}</div></div><div class="e"><div class="amt num ${bcls(b.bu)}">${usg(b.bu)}</div><div class="s num ${bcls(b.bd)}">${sgn(Math.round(b.bd))}</div></div></div>`; };
+function lotMini(d) {
+  const pc = Math.min(100, Number(d.usdt_retire || 0) * 100 / Math.max(1, Number(d.usdt)));
+  return `<div class="card tap" data-act="lot:${esc(d.operation_id)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
+    <div><div class="mid num">${us(d.usdt)}</div><div class="mut">à ${d.prix == null ? '?' : fmt(d.prix, 2)} · ${Math.round(pc)} % utilisé</div></div>
+    <div class="mid num ${bcls(d.benef_usdt)}">${usg(d.benef_usdt || 0)}</div></div>
+    <div class="prog"><i style="width:${pc}%"></i></div></div>`;
+}
+function lotCard(d) {
+  return `<div class="card tap" data-act="lot:${esc(d.operation_id)}"><div style="display:flex;justify-content:space-between;gap:10px">
+      <div><div class="lbl">${d.operation_id === 'depart' ? 'Départ (solde)' : 'Dépôt USDT'} · ${dd(d.at)} ${hm(d.at)}</div><div class="mid num">${us(d.usdt)}</div>
+        <div class="mut">à ${d.prix == null ? '?' : fmt(d.prix, 2)} DA/$${d.prix_source === 'manuel' ? ' · modifié' : ''}</div></div>
+      <div style="text-align:right"><div class="mid num ${bcls(d.benef_usdt)}">${usg(d.benef_usdt || 0)}</div><div class="mut num ${bcls(d.benef_dzd)}">${sgn(d.benef_dzd || 0)}</div><div class="mut">${d.nb} transactions</div></div></div>
+    <div class="prog"><i style="width:${Math.min(100, Number(d.usdt_retire || 0) * 100 / Math.max(1, Number(d.usdt)))}%"></i></div>
+    <div class="mut num" style="margin-top:6px">${us(d.usdt_retire)} retirés sur ${us(d.usdt)} · ${da(d.dzd)} reçus</div>
+    ${(() => { const x = lotSplit(d); return x ? `<div class="grid" style="margin-top:10px"><div class="stat"><div class="v num ${bcls(x.tauxD)}">${sgn(Math.round(x.tauxD))}</div><div class="l">Taux de change · vendu ${fmt(x.vente, 2)} / acheté ${fmt(d.prix, 2)}</div></div><div class="stat"><div class="v num okc">+${us(d.bonus_usdt)}</div><div class="l">Bonus TRDX · ${sgn(Math.round(x.bonusD))}</div></div></div>` : ''; })()}</div>`;
+}
+
+// ---------- Plus : un menu, chaque entrée ouvre sa fiche ----------
+const mrow = (act, ic, t, sub, right = '') => `<div class="row" data-act="${act}"><div class="av ic">${ic}</div><div class="m"><div class="t">${t}</div><div class="s">${sub}</div></div><div class="e">${right}</div><span class="chev">›</span></div>`;
+function plusView() {
+  const st = S.d.state || {}, rg = S.d.reglages || {}, theme = localStorage.getItem('trdx2-theme') || 'dark';
+  const todo = aVirer(), ph = S.d.phones, okPh = ph.filter(p => phoneState(p).dot === 'ok').length;
+  const themeL = theme === 'light' ? 'Clair' : theme === 'auto' ? 'Auto' : 'Sombre';
+  if (!isOwner()) {
+    const du = S.d.dettes.reduce((x, d) => x + Math.max(0, Number(d.reste)), 0), mr = S.d.mes_reglages || {};
+    const faits = S.d.versements.filter(v => v.fait_at && v.fait_par === S.d.nom);
+    return `<div class="stag">
+    ${can('dettes') ? `<div class="card hero tap" data-act="dette"><div class="lbl">Solde de tes comptes BaridiMob</div><div class="big num accc">${da(totalSoldes())}</div><div class="mut">Argent d'adem, lu par le clicker</div></div>` : ''}
+    <div class="card list menu">
+      ${mrow('vers', '💸', 'Virements', `${todo.length} à faire · ${faits.length} faits par toi`, todo.length ? `<span class="badge warn">${todo.length}</span>` : '')}
+      ${mrow('phones', '📱', 'Téléphones', `${okPh}/${ph.length} clickers en marche`)}
+      ${isNative() && can('synchro') ? mrow('tsync', '📲', 'Synchro TRDX sur ce téléphone', `<span class="dot ${syncInfo().dot}" style="display:inline-block;margin-right:5px"></span>${esc(syncInfo().txt)}`) : ''}
+      ${mrow('mesreg', '🔔', 'Mes alertes de solde', mr.baridi_haut || mr.baridi_bas ? `haut ${mr.baridi_haut ? da(mr.baridi_haut) : '–'} · bas ${mr.baridi_bas ? da(mr.baridi_bas) : '–'}` : 'Pas de seuil réglé')}
+      ${mrow('theme', '🎨', 'Apparence', themeL)}
+    </div>
+    ${S.vraiOwner ? `<div class="card list menu">${mrow('vue:moi', '↩️', 'Revenir à mon interface', 'Tu es en aperçu de l\'interface de Salim')}</div>` : ''}
+    <div class="card"><div class="mut">Connecté : ${esc(S.user.email)} · ${esc(S.d.nom || 'Salim')}</div><button class="btn d" id="logout" style="margin-top:12px">Se déconnecter</button></div>
+    <div class="foot">TRDX Caisse v${VERSION} · accès ${esc(S.d.nom || 'Salim')}</div></div>`;
+  }
+  const si = syncInfo(), mb = S.d.membres || [];
+  return `<div class="stag">
+  ${sec('Au quotidien')}
+  <div class="card list menu">
+    ${mrow('vers', '💸', 'Versements Telegram', todo.length ? `${todo.length} à faire par Salim · ${da(todo.reduce((x, v) => x + resteOf(v), 0))}` : 'Rien à faire', todo.length ? `<span class="badge warn">${todo.length}</span>` : '')}
+    ${mrow('phones', '📱', 'Téléphones BaridiMob', `${okPh}/${ph.length} clickers en marche`)}
+    ${mrow('comptes', '🏦', 'Comptes BaridiMob', `${S.d.accounts.filter(a => a.status === 'active').length} actifs sur ${S.d.accounts.length}`)}
+    ${mrow('solde', '💵', 'Solde et synchro TRDX', `<span class="dot ${si.dot}" style="display:inline-block;margin-right:5px"></span>${esc(si.txt)}`)}
+  </div>
+  ${sec('Réglages')}
+  <div class="card list menu">
+    ${isNative() ? mrow('tsync', '📲', 'Synchro TRDX sur ce téléphone', 'Remplace le PC · session gardée ouverte') : ''}
+    ${mrow('vue:salim', '👁', 'Voir l\'interface de Salim', 'Ce que Salim voit, avec ton compte')}
+    ${mrow('salim', '👤', 'Accès Salim', mb.length ? mb.map(m => esc(m.nom)).join(', ') + ' · droits' : 'Pas encore ajouté', mb.length ? '' : '<span class="badge warn">à faire</span>')}
+    ${mrow('alertes', '🔔', 'Alertes Telegram', rg.alerte_on === '0' ? 'Coupées' : rg.tg_chat_id ? 'Bot relié · résumé à ' + (rg.resume_heure || 21) + ' h' : 'Bot pas relié')}
+    ${mrow('reg', '⚙️', 'Dettes et bénéfice', `Dettes ${rg.dettes_depuis ? 'depuis le ' + dd(rg.dettes_depuis) : 'sur tout'} · plafond ${rg.plafond_dette ? da(rg.plafond_dette) : 'aucun'}`)}
+    ${mrow('theme', '🎨', 'Apparence', themeL)}
+  </div>
+  <div class="card"><div class="mut">Connecté : ${esc(S.user.email)} · propriétaire</div><button class="btn d" id="logout" style="margin-top:12px">Se déconnecter</button></div>
+  <div class="foot">TRDX Caisse v${VERSION} · privé</div></div>`;
+}
+const seg2 = (key, opts, cur) => `<div class="seg" style="margin:0">${opts.map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-${key}="${v}">${l}</button>`).join('')}</div>`;
+const toLocalInput = (iso) => FLOC.format(new Date(iso)).replace(' ', 'T');
+const fromLocalInput = (v) => v ? new Date(v + ':00+01:00').toISOString() : '';
+const kv = (l, v) => `<div class="kv"><span>${l}</span><span>${v}</span></div>`;
+
+// ---------- Salim : À virer ----------
+const vAge = (v) => ago(v.at).replace('il y a ', '');
+// mouvements BaridiMob (entrées + sorties) et limite jour / mois
+const mvOf = (id) => (S.d.mouv || []).find(m => m.account_id === id);
+const pctCls = (x) => x >= 100 ? 'badc' : x >= 80 ? 'warnc' : 'okc';
+function jauge(id) {
+  const m = mvOf(id); if (!m) return '';
+  const pg = m.limite > 0 ? Number(m.g_total) * 100 / m.limite : 0;
+  return `<div class="jg tap" data-act="mv:${id}"><div class="kv" style="border:0;padding:0"><span>Entrées + sorties · limite</span><span class="num ${pctCls(pg)}">${da(m.g_total)} / ${da(m.limite)}</span></div>
+    <div class="prog" style="margin-top:4px"><i style="width:${Math.min(100, pg)}%;${pg >= 100 ? 'background:var(--bad)' : pg >= 80 ? 'background:var(--warn)' : ''}"></i></div>
+    <div class="mut" style="font-size:12px;margin-top:4px">Aujourd'hui ${da(m.j_total)} · reste ${da(Math.max(0, m.limite - m.g_total))}</div></div>`;
+}
+function mvSheet(id) {
+  const m = mvOf(id), a = acc(id) || {};
+  if (!m) return toast('Pas encore de mouvements pour ce compte');
+  const col = (t, pre) => { const tot = Number(m[pre + 'total']), lim = pre === 'g_' ? Number(m.limite) : 0, pc = lim > 0 ? tot * 100 / lim : 0;
+    return `<div class="card"><div class="lbl">${t}</div>
+      <div class="big num ${lim ? pctCls(pc) : ''}">${da(tot)}</div>${lim ? `<div class="mut">sur ${da(lim)} · ${Math.round(pc)} % · reste ${da(Math.max(0, lim - tot))}</div>
+      <div class="prog"><i style="width:${Math.min(100, pc)}%"></i></div>` : '<div class="mut">entrées + sorties du jour</div>'}
+      ${kv('Entrées : dépôts TRDX', `<span class="num okc">+${da(m[pre + 'dep'])}</span>`)}${kv('Sorties : retraits TRDX', `<span class="num">−${da(m[pre + 'ret'])}</span>`)}${kv('Sorties : virements', `<span class="num">−${da(m[pre + 'vir'])}</span>`)}
+      ${kv('Lu sur BaridiMob (clicker)', `<span class="num">+${da(m[pre + 'in_reel'])} / −${da(m[pre + 'out_reel'])}</span>`)}</div>`; };
+  sheet(`<h3>${esc(a.holder || m.holder)}<span class="mut">${nc(a.comment || m.comment)}</span></h3><div class="mut">Entrées et sorties BaridiMob · solde ${m.solde != null ? da(m.solde) : '–'}</div>`, `
+    <div style="margin-top:6px"></div>${col(m.g_depuis ? `Limite générale · depuis le ${dd(m.g_depuis)} ${hm(m.g_depuis)}` : 'Limite générale · depuis le début', 'g_')}${col("Aujourd'hui", 'j_')}
+    <div class="mut" style="padding:0 4px">Le compteur prend le plus grand entre ce qui est enregistré (TRDX + virements) et ce que le clicker a lu sur BaridiMob. Alerte Telegram à 80 % et à 100 %.</div>
+    <button class="btn s" data-nav="per=today&st=success&acc=${id}" style="margin-top:10px">Voir les opérations du jour</button>
+    ${isOwner() ? `<button class="btn d" id="mvzero" style="margin-top:10px">Remettre le compteur à zéro</button>` : ''}`,
+  (bg, close) => { const z = $('#mvzero', bg); if (z) z.onclick = async () => {
+    if (z.dataset.sure !== '1') { z.dataset.sure = '1'; z.textContent = 'Sûr ? Le compteur repart de 0'; return; }
+    const { error } = await sb.rpc('trdx_compteur_zero', { p_account: id }); if (error) return toast('Erreur : ' + error.message);
+    haptic(); toast('Compteur remis à zéro'); close(); load(true); }; });
+}
+function mouvSheet() {
+  const L = (S.d.mouv || []).filter(m => m.status === 'active');
+  sheet(`<h3>Comptes BaridiMob</h3><div class="mut">Entrées + sorties · limite générale</div>`, `<div style="margin-top:6px"></div>${L.length ? L.map(m => `<div class="card tap" data-act="mv:${m.account_id}"><div style="font-weight:700">${esc(m.holder)}<span class="mut">${nc(m.comment)}</span></div>${jauge(m.account_id)}</div>`).join('') : `<div class="card">${empty('🏦', 'Aucun compte')}</div>`}`);
+}
+// lien texte : <a class="lk" data-act=…>Libellé <b>valeur</b></a>
+const lk = (attr, label, val, cls = '') => `<a href="#" class="lk ${cls}" ${attr}>${label}${val != null && val !== '' ? ` <b class="num">${val}</b>` : ''}</a>`;
+const limPct = (id) => { const m = mvOf(id); return m && m.limite > 0 ? Math.round(m.g_total * 100 / m.limite) : null; };
+const tranchesOf = (v) => (S.d.tranches || []).filter(t => String(t.msg_id) === String(v.msg_id)).sort((a, b) => a.at < b.at ? -1 : 1);
+const payeOf = (v) => tranchesOf(v).reduce((x, t) => x + Number(t.amount), 0);
+const resteOf = (v) => Math.max(0, Number(v.amount) - payeOf(v));
+// RIP du versement : texte (20 chiffres) avec bouton Copier, image gardée par le bot (stockage privé)
+const ripFmt = (r) => String(r || '').replace(/(\d{3})(\d{5})(\d{10})(\d{2})/, '$1 $2 $3 $4');
+function ripBlock(v, big) {
+  if (!v.rip_text && !v.rip_path) return `<div class="rip mut">RIP pas encore reçu : il s'affichera ici dès qu'adem l'envoie dans le groupe.</div>`;
+  return `<div class="rip">${v.rip_text ? `<div class="ript"><span class="mut">RIP</span><b class="num">${ripFmt(v.rip_text)}</b></div><button class="btn s" data-copy="${esc(v.rip_text)}">📋 Copier le RIP</button>` : ''}
+    ${v.rip_path ? (big ? `<img class="ripimg" data-ripsrc="${esc(v.rip_path)}" alt="RIP">` : `<button class="btn s g" data-ripimg="${esc(v.rip_path)}">🖼 Voir l'image du RIP</button>`) : ''}
+    <button class="btn s g" data-copy="${esc(String(Math.round(resteOf(v))))}">📋 Copier le montant (${da(resteOf(v))}${payeOf(v) ? ' restant' : ''})</button></div>`;
+}
+const ripUrls = new Map();
+async function ripUrl(path) {
+  const c = ripUrls.get(path); if (c && c.t > Date.now() - 50 * 60000) return c.u;
+  const { data, error } = await sb.storage.from('rips').createSignedUrl(path, 3600);
+  if (error || !data) return null; ripUrls.set(path, { u: data.signedUrl, t: Date.now() }); return data.signedUrl;
+}
+async function chargerRips(root) { for (const img of $$('img[data-ripsrc]', root)) { const u = await ripUrl(img.dataset.ripsrc); if (u) img.src = u; else img.replaceWith(Object.assign(document.createElement('div'), { className: 'mut', textContent: 'Image indisponible' })); } }
+function ripImageSheet(path) { sheet('<h3>Image du RIP</h3>', `<img class="ripimg" data-ripsrc="${esc(path)}" alt="RIP">`, (bg) => chargerRips(bg)); }
+async function copier(t) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch (e) {}
+  if (!ok) { const x = document.createElement('textarea'); x.value = t; document.body.appendChild(x); x.select(); try { document.execCommand('copy'); } catch (_) {} document.body.removeChild(x); }
+  haptic(); toast('Copié : ' + t);
+}
+document.addEventListener('click', (e) => {
+  const c = e.target.closest && e.target.closest('[data-copy],[data-ripimg]'); if (!c) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (c.dataset.copy) copier(c.dataset.copy); else { haptic(); ripImageSheet(c.dataset.ripimg); }
+}, true);
+// Notification dans l'app quand un nouveau virement à faire arrive (notification Android si l'app est en arrière-plan)
+function nouveauxVirements() {
+  const ids = aVirer().map(v => String(v.msg_id));
+  let vus = null; try { vus = JSON.parse(localStorage.getItem('trdx2-virvus') || 'null'); } catch (e) {}
+  localStorage.setItem('trdx2-virvus', JSON.stringify([...new Set([...(vus || []), ...ids])].slice(-200)));
+  if (!vus) return; // premier lancement : pas d'alerte pour l'existant
+  const nv = aVirer().filter(v => !vus.includes(String(v.msg_id)));
+  if (!nv.length) return;
+  const tot = nv.reduce((x, v) => x + Number(v.amount), 0);
+  const titre = nv.length > 1 ? `💸 ${nv.length} nouveaux virements à faire` : '💸 Nouveau virement à faire';
+  const txt = `${da(tot)}${nv.length === 1 && nv[0].rip_text ? ' · RIP ' + ripFmt(nv[0].rip_text) : ''}`;
+  if (document.hidden && isNative()) { tsync('notify', { title: titre, text: txt }).catch(() => {}); return; }
+  setTimeout(() => toast(titre + ' : ' + txt), 300); try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch (e) {}
+}
+function vCard(v) {
+  const a = v.account_id ? acc(v.account_id) : null;
+  return `<div class="card tap" data-act="v:${v.msg_id}"><div class="vc"><div class="av wt ic">💸</div><div style="flex:1;min-width:0">
+    <div class="big num">${da(v.amount)}</div><div class="mut">Posté ${dd(v.at)} à ${hm(v.at)} · ${vAge(v)}</div>${payeOf(v) ? `<div class="warnc" style="font-weight:700;margin-top:2px">Payé ${da(payeOf(v))} en ${tranchesOf(v).length} tranche(s) · reste ${da(resteOf(v))}</div>` : ''}</div></div>
+    ${ripBlock(v, false)}
+    <div class="kv" style="margin-top:8px"><span>Depuis le compte</span><span>${a ? `${esc(a.holder)}${nc(a.comment)}` : '<span class="warnc">à choisir</span>'}</span></div>
+    <button class="btn" data-act="v:${v.msg_id}" style="margin-top:10px">✓ Virement fait…</button></div>`;
+}
+function virView() {
+  const todo = aVirer(), faits = S.d.versements.filter(v => v.fait_at && !v.vu_at && v.status !== 'annule'), vus = S.d.versements.filter(v => v.vu_at).slice(0, 8);
+  const w = watchList().filter(x => x.ic !== '💸');
+  return `<div class="stag">
+  <div class="card hero"><div class="lbl">À virer maintenant</div><div class="big num accc">${da(todo.reduce((x, v) => x + resteOf(v), 0))}</div>
+    <div class="mut">${todo.length ? `${todo.length} versement(s) posté(s) par adem dans « Trdx virsement »` : 'Rien à faire pour le moment'}</div></div>
+  ${alertsBlock(w)}
+  ${todo.length ? todo.map(vCard).join('') : `<div class="card">${empty('✅', 'Aucun virement en attente')}</div>`}
+  <div class="card"><div class="mut">Comment faire : copie le RIP ici, appuie sur ▶ Lancer du compte, fais le virement sur BaridiMob, puis « Virement fait ». La baisse du solde le confirme toute seule.</div></div>
+  ${faits.length ? `${sec(`Faits, pas encore vus sur Baridi (${faits.length})`)}<div class="card list">${faits.map(vRow).join('')}</div>` : ''}
+  ${vus.length ? `${sec('Terminés')}<div class="card list">${vus.map(vRow).join('')}</div>` : ''}
+  </div>`;
+}
+const vBadge = (v) => v.status === 'annule' ? '<span class="badge">annulé</span>' : v.vu_at ? '<span class="badge ok">vu sur Baridi</span>' : v.fait_at ? '<span class="badge info">fait</span>' : v.status === 'attente' ? '<span class="badge warn">à faire</span>' : '<span class="badge warn">à faire</span>';
+const vRow = (v) => `<div class="row tap" data-act="v:${v.msg_id}"><div class="av ${v.vu_at ? 'in' : v.fait_at ? 'out' : v.status === 'annule' ? '' : 'wt'} ic">💸</div><div class="m"><div class="t num">${da(v.amount)}${v.rip_text || v.rip_path || v.rip ? ' <span class="mut">· RIP</span>' : ''}</div><div class="s">${dd(v.at)} ${hm(v.at)} · ${v.account_id ? accLabel(v.account_id) : 'compte à choisir'}${v.fait_par ? ' · ' + esc(v.fait_par) : ''}</div></div><div class="e">${vBadge(v)}</div></div>`;
+
+// ---------- Salim : Mes comptes ----------
+function cptView() {
+  const mr = S.d.mes_reglages || {}, hi = Number(mr.baridi_haut || 0), lo = Number(mr.baridi_bas || 0);
+  const rows = [...S.d.accounts].sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
+  const tot = S.d.phones.reduce((x, p) => { const a = accByNumber(p.account_number); return x + (a && a.status === 'active' && p.balance != null ? Number(p.balance) : 0); }, 0);
+  return `<div class="stag">
+  <div class="card hero"><div class="lbl">Total sur mes comptes actifs</div><div class="big num">${da(tot)}</div>
+    <div class="mut">${S.d.phones.filter(p => phoneState(p).dot === 'ok').length}/${S.d.phones.length} clickers en marche</div></div>
+  ${rows.map(a => {
+    const p = phoneFor(a.number), ps = phoneState(p), d = S.d.dettes.find(x => x.account_id === a.id);
+    const t = S.d.ops.filter(o => o.account_id === a.id && o.status === 'success' && IN.includes(o.payment_type) && dayKey(o.created_at) === today());
+    const bal = p && p.balance != null ? Number(p.balance) : null, bc = bal == null ? '' : hi && bal > hi ? 'warnc' : lo && bal < lo ? 'badc' : '';
+    return `<div class="card tap" data-acc="${a.id}"><div style="display:flex;gap:12px;align-items:center">
+      <div class="av" style="background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)">${esc(initials(a.holder))}</div>
+      <div style="flex:1;min-width:0"><div style="font-weight:700">${esc(a.holder)}<span class="mut">${nc(a.comment)}</span></div>
+        <div class="mut">${a.status === 'active' ? `<span class="dot ${ps.dot}" style="display:inline-block;vertical-align:middle;margin-right:5px"></span>${esc(ps.txt)}` : `<span class="badge ${a.status === 'blocked' ? 'bad' : ''}">${a.status === 'blocked' ? 'bloqué' : 'désactivé'}</span>`}</div></div>
+      <div style="text-align:right"><div class="mid num ${bc}">${bal == null ? '–' : da(bal)}</div><div class="mut">solde Baridi</div></div></div>
+      ${a.status === 'active' ? `<div class="lks">${can('depots') ? lk(`data-nav="per=today&st=success&type=in&acc=${a.id}"`, "Reçu aujourd'hui", da(t.reduce((x, o) => x + amtOf(o), 0))) : ''}${can('dettes') && p && p.balance != null ? lk(`data-acc="${a.id}"`, 'Solde', da(p.balance)) : ''}${limPct(a.id) != null ? lk(`data-act="mv:${a.id}"`, 'Limite', limPct(a.id) + ' %', limPct(a.id) >= 100 ? 'bad' : limPct(a.id) >= 80 ? 'w' : '') : ''}</div>` : ''}${p && lienPhone(p) && a.status === 'active' ? `<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn s sm" data-act="phone:${p.id}">Téléphone</button>${btnLancer(p)}</div>` : ''}</div>`;
+  }).join('')}</div>`;
+}
+
+function noAccessView() {
+  return `<div class="login view"><div class="brand"><div class="lg">T</div></div><h1>Accès en attente</h1>
+    <div class="mut" style="margin:6px 0 18px">Ton compte <b>${esc(S.user.email)}</b> est créé. Demande à adem de l'ajouter dans Plus › Accès Salim, puis appuie sur « Réessayer ».</div>
+    <button class="btn" id="nretry">Réessayer</button><button class="btn g" id="logout" style="margin-top:6px">Se déconnecter</button></div>`;
+}
+function bindNoAccess() {
+  $('#nretry').onclick = async () => { S.role = null; localStorage.removeItem('trdx2-role'); await load('role'); render(); };
+  $('#logout').onclick = logout;
+}
+async function logout() { await sb.auth.signOut(); localStorage.removeItem('trdx2-cache'); localStorage.removeItem('trdx2-role'); localStorage.removeItem('trdx2-vue'); S.user = null; S.role = null; S.ready = false; S.tab = ''; render(); }
+
+// ---------- fiches ----------
+function soldeSheet() {
+  const st = S.d.state || {}, b = st.balance || {}, rate = Number(st.rate || 0), si = syncInfo();
+  sheet(`<h3>Solde TRDX</h3><div class="mut">${esc(b.alias || 'trade')} · USDT</div>`, `
+    <div class="card hero" style="margin-top:6px"><div class="lbl">Disponible</div><div class="big num">${us(b.available)}</div><div class="mut num">≈ ${da((b.available || 0) * rate)}</div></div>
+    <div class="card">${kv('Courant', `<span class="num">${us(b.current)}</span>`)}${kv('Bloqué en cours', `<span class="num">${us(b.hold)}</span>`)}${kv('Garantie', `<span class="num">${us(b.insurance)}</span>`)}${kv('Taux P2P TRDX', `<span class="num">${fmt(rate, 2)}</span>`)}${kv('Mis à jour', b.updated_at ? dd(b.updated_at) + ' ' + hm(b.updated_at) : '–')}</div>
+    ${sec('Synchro')}<div class="card">${kv('État', `<span class="${si.dot === 'ok' ? 'okc' : 'badc'}">${esc(si.txt)}</span>`)}${kv('Dernier envoi', st.pushed_at ? dd(st.pushed_at) + ' ' + hm(st.pushed_at) : 'jamais')}${kv('Script', 'v' + esc(st.script_version || '–'))}
+      <div class="mut" style="margin-top:8px">Le script Chrome lit lk.trdxalger.com toutes les 2 min, sans rien modifier.</div>
+      <a class="btn s" href="https://lk.trdxalger.com/" data-ext="https://lk.trdxalger.com/" style="margin-top:12px">Ouvrir TRDX</a></div>
+    ${sec('Dépôts USDT')}<div class="card list">${S.d.depots.length ? S.d.depots.map(d => `<div class="row tap" data-act="lot:${esc(d.operation_id)}"><div class="m"><div class="t num">${us(d.usdt)}</div><div class="s">${d.operation_id === 'depart' ? 'Départ' : dd(d.at) + ' ' + hm(d.at)} · à ${fmt(d.prix, 2)}</div></div><div class="e"><div class="amt num ${bcls(d.benef_usdt)}">${usg(d.benef_usdt || 0)}</div><div class="s num">${sgn(d.benef_dzd || 0)}</div></div></div>`).join('') : empty('💰', 'Aucun')}</div>`);
+}
+function lotSheet(id) {
+  const i = S.d.depots.findIndex(d => String(d.operation_id) === String(id)), d = S.d.depots[i]; if (!d) return;
+  const next = i > 0 ? S.d.depots[i - 1] : null;
+  const ops = S.d.ops.filter(o => o.status === 'success' && IN.includes(o.payment_type) && (o.completed_at || o.created_at) >= d.at && (!next || (o.completed_at || o.created_at) < next.at));
+  sheet(`<h3>${d.operation_id === 'depart' ? 'Départ (solde)' : 'Dépôt USDT'}</h3><div class="mut">${dd(d.at)} ${hm(d.at)}${next ? ' → ' + dd(next.at) + ' ' + hm(next.at) : ' → en cours'}</div>`, `
+    <div class="card hero" style="margin-top:6px"><div class="lbl">Bénéfice de cette recharge</div><div class="big num ${bcls(d.benef_usdt)}">${usg(d.benef_usdt || 0)}</div><div class="mid num ${bcls(d.benef_dzd)}">${sgn(d.benef_dzd || 0)}</div>
+      <div class="prog"><i style="width:${Math.min(100, Number(d.usdt_retire || 0) * 100 / Math.max(1, Number(d.usdt)))}%"></i></div><div class="mut" style="margin-top:6px">${us(d.usdt_retire)} retirés du solde sur ${us(d.usdt)}</div></div>
+    ${(() => { const x = lotSplit(d); return x ? `<div class="card"><div class="lbl">D'où vient le bénéfice</div>${kv('Taux de change', `<span class="num ${bcls(x.tauxD)}">${sgn(Math.round(x.tauxD))} · ${usg(x.tauxU)}</span>`)}${kv('vendu en moyenne à', `<span class="num">${fmt(x.vente, 2)} DA/$</span>`)}${kv('acheté (ton prix Bybit)', `<span class="num">${fmt(d.prix, 2)} DA/$</span>`)}${kv('Bonus TRDX', `<span class="num okc">+${us(d.bonus_usdt)} · ${sgn(Math.round(x.bonusD))}</span>`)}</div>` : ''; })()}
+    <div class="card">${kv("Prix d'achat", `<span class="num">${d.prix == null ? '?' : fmt(d.prix, 2)} DA/$</span>`)}${kv('Origine du prix', d.prix_source === 'manuel' ? 'modifié à la main' : d.prix_source === 'depart' ? 'départ' : d.prix_source === 'achat' ? 'ton prix Bybit par défaut' : 'taux TRDX au dépôt')}${kv('Transactions réussies', d.nb)}${kv('DA reçus', `<span class="num">${da(d.dzd)}</span>`)}${kv('USDT des opérations', `<span class="num">${us(d.usdt_vendus)}</span>`)}${kv('USDT retiré du solde', `<span class="num">${us(d.usdt_retire)}</span>`)}
+      <button class="btn s" data-dprix="${esc(d.operation_id)}" data-v="${d.prix ?? ''}" style="margin-top:12px">Modifier le prix d'achat</button></div>
+    ${sec(`Transactions de cette recharge (${ops.length})`)}<div class="card list">${ops.length ? ops.slice(0, 80).map(benRow).join('') : empty('📭', 'Aucune pour le moment')}</div>`);
+}
+function versListSheet() {
+  const vs = S.d.versements, todo = aVirer();
+  const f = (t, l) => l.length ? `${sec(t)}<div class="card list">${l.map(vRow).join('')}</div>` : '';
+  sheet(`<h3>Versements</h3><div class="mut">Groupe Telegram « Trdx virsement » : envoie le montant (24m, 50k, 7000) et le RIP (texte ou image). Le bot ne répond pas dans le groupe.</div>`, `
+    <div class="grid" style="margin-top:6px"><div class="stat"><div class="v num accc">${da(todo.reduce((x, v) => x + resteOf(v), 0))}</div><div class="l">À faire · ${todo.length}</div></div>
+      <div class="stat"><div class="v num">${da(vs.filter(v => v.fait_at && !v.vu_at && v.status !== 'annule').reduce((x, v) => x + Number(v.amount), 0))}</div><div class="l">Faits, pas encore vus</div></div></div>
+    ${f('À faire', todo)}${f('Faits · en attente de Baridi', vs.filter(v => v.fait_at && !v.vu_at && v.status !== 'annule'))}${f('Terminés', vs.filter(v => v.vu_at).slice(0, 20))}${f('Annulés', vs.filter(v => v.status === 'annule').slice(0, 10))}
+    ${vs.length ? '' : `<div class="card">${empty('💸', 'Aucun versement')}</div>`}`);
+}
+function versSheet(msg) {
+  const v = S.d.versements.find(x => String(x.msg_id) === String(msg)); if (!v) return;
+  const a = v.account_id ? acc(v.account_id) : null, actifs = S.d.accounts.filter(x => x.status === 'active');
+  const step = (on, cur, t, d) => `<div class="${on ? 'on' : cur ? 'cur' : ''}">${t}${d ? `<span>${d}</span>` : ''}</div>`;
+  const ouvert = !v.fait_at && !v.vu_at && v.status !== 'annule';
+  const trs = tranchesOf(v), paye = payeOf(v), reste = resteOf(v);
+  const ancien = v.status === 'ok' && !trs.length && v.how !== 'tranches'; // noté en entier par l'ancien bouton du bot
+  const trRow = (t) => { const x = acc(t.account_id); return `<div class="row"><div class="av ${t.vu_at ? 'in' : 'out'} ic">${t.vu_at ? '✓' : '⏳'}</div><div class="m"><div class="t num">${da(t.amount)}</div><div class="s">${x ? `${esc(x.holder)}${nc(x.comment)}` : '?'} · ${hm(t.at)}${t.vu_at ? ' · vu sur Baridi' : ''}</div></div><div class="e">${isOwner() || t.created_by === 'salim' ? `<button class="btn d sm" data-tran="${t.id}">Annuler</button>` : ''}</div></div>`; };
+  sheet(`<h3 class="num">${da(v.amount)}</h3><div class="mut">Versement #${esc(v.msg_id)} · ${vBadge(v)}</div>`, `
+    <div class="card" style="margin-top:6px"><div class="tl">
+      ${step(true, false, 'Posté dans le groupe', dd(v.at) + ' ' + hm(v.at))}
+      ${step(!!a, !a && ouvert, a ? `Compte : ${esc(a.holder)}${nc(a.comment)}` : 'Compte à choisir', '')}
+      ${step(!!v.fait_at, !!a && ouvert, v.fait_at ? `Virement fait par ${esc(v.fait_par || '?')}` : paye ? `Payé ${da(paye)} · reste ${da(reste)}` : 'Virement à faire', v.fait_at ? dd(v.fait_at) + ' ' + hm(v.fait_at) + (trs.length > 1 ? ` · ${trs.length} tranches` : '') : '')}
+      ${step(!!v.vu_at, !!v.fait_at && !v.vu_at, v.vu_at ? 'Vu sur BaridiMob' : 'Vérification sur BaridiMob', v.vu_at ? dd(v.vu_at) + ' ' + hm(v.vu_at) : v.fait_at ? 'automatique, dès que le solde baisse' : '')}
+    </div></div>
+    <div class="card">${ripBlock(v, true)}</div>
+    ${trs.length ? `${sec(`Tranches (${trs.length}) · payé ${da(paye)}${reste ? ' · reste ' + da(reste) : ''}`)}<div class="card list">${trs.map(trRow).join('')}</div>` : ''}
+    ${ouvert ? `<div class="card"><div class="lbl">${trs.length ? 'Tranche suivante : depuis quel compte ?' : 'Depuis quel compte ?'}</div>
+      <div class="pick">${actifs.map(x => { const p = phoneFor(x.number); return `<div class="pk"><button data-vacc="${x.id}" class="${v.account_id === x.id ? 'on' : ''}"><b>${esc(x.holder)}</b>${nc(x.comment)}${p && p.balance != null ? `<br><span class="num">${da(p.balance)}</span>` : ''}${(() => { const m = mvOf(x.id); if (!m || !(m.limite > 0)) return ''; const pg = m.g_total * 100 / m.limite; return `<br><span class="${pctCls(pg)}" style="font-size:12px">limite ${Math.round(pg)} % · reste ${da(Math.max(0, m.limite - m.g_total))}</span>`; })()}</button>${p ? btnLancer(p, 'pkl') : ''}</div>`; }).join('')}</div>
+      ${ancien ? '' : `<label class="f">Montant viré depuis ce compte (DA)</label><input id="vamt" class="num" type="number" inputmode="numeric" value="${Math.round(reste)}">
+      <div class="chips" style="margin-top:8px"><button class="chip" data-vam="${Math.round(reste)}">Tout le reste · ${da(reste)}</button>${reste >= 2000 ? `<button class="chip" data-vam="${Math.round(reste / 2)}">Moitié · ${da(Math.round(reste / 2))}</button>` : ''}</div>`}
+      <button class="btn" id="vdone" style="margin-top:12px">✓ J'ai fait ce virement</button>
+      <div class="mut" style="margin-top:8px">Limite BaridiMob ? Paie en plusieurs tranches depuis des comptes différents : note chaque virement ici, l'app calcule le reste. L'app ne fait pas le virement elle-même.</div></div>` : ''}
+    ${isOwner() && v.status !== 'annule' ? `<button class="btn d" id="vcancel">Annuler ce versement</button><div class="mut" style="margin-top:6px">Pas une remise, erreur ou doublon : les remises et tranches liées sont annulées aussi.</div>` : ''}`,
+  (bg, close) => {
+    chargerRips(bg);
+    let pick = v.account_id || null;
+    $$('[data-vacc]', bg).forEach(b => b.onclick = () => { pick = Number(b.dataset.vacc); $$('[data-vacc]', bg).forEach(x => x.classList.toggle('on', x === b)); haptic(); });
+    const amtIn = $('#vamt', bg);
+    const resetDone = () => { const d = $('#vdone', bg); if (d) { d.dataset.sure = ''; d.textContent = "✓ J'ai fait ce virement"; } };
+    $$('[data-vam]', bg).forEach(c => c.onclick = () => { amtIn.value = c.dataset.vam; haptic(); resetDone(); });
+    if (amtIn) amtIn.oninput = resetDone;
+    $$('[data-vacc]', bg).forEach(b => b.addEventListener('click', resetDone));
+    const done = $('#vdone', bg); if (done) done.onclick = async () => {
+      if (!pick) return toast('Choisis le compte utilisé');
+      const m = ancien ? Number(v.amount) : Math.round(Number(amtIn.value));
+      if (!m || m <= 0) return toast('Entre le montant viré');
+      if (!ancien && m > reste + 1) return toast(`Trop : il reste ${da(reste)}`);
+      if (done.dataset.sure !== '1') { done.dataset.sure = '1'; done.textContent = `Confirmer : ${da(m)} depuis ${acc(pick)?.holder || ''}`; return; }
+      done.disabled = true;
+      const res = ancien ? await sb.rpc('trdx_virement_fait', { p_msg: v.msg_id, p_account: pick }) : await sb.rpc('trdx_virement_tranche', { p_msg: v.msg_id, p_account: pick, p_amount: m });
+      if (res.error) { done.disabled = false; return toast('Erreur : ' + res.error.message); }
+      const rs = res.data && res.data.reste;
+      haptic(); toast(rs > 0 ? `Tranche notée ✓ · reste ${da(rs)}` : 'Virement payé en entier ✓'); close();
+      await load(true); if (rs > 0) versSheet(v.msg_id);
+    };
+    $$('[data-tran]', bg).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sûr ?'; return; }
+      const { error } = await sb.rpc('trdx_tranche_annuler', { p_id: b.dataset.tran });
+      if (error) return toast('Erreur : ' + error.message); toast('Tranche annulée'); close(); await load(true); versSheet(v.msg_id);
+    });
+    const cc = $('#vcancel', bg); if (cc) cc.onclick = async () => {
+      if (cc.dataset.sure !== '1') { cc.dataset.sure = '1'; cc.textContent = 'Sûr ? Appuie encore'; return; }
+      const { error } = await sb.rpc('trdx_versement_annuler', { p_msg: v.msg_id });
+      if (error) return toast('Erreur : ' + error.message); toast('Versement annulé'); close(); load(true);
+    };
+  });
+}
+function phonesSheet() {
+  const own = isOwner();
+  sheet(`<h3>Téléphones BaridiMob</h3><div class="mut">mysuperclick · lecture seule</div>`, `
+    <div class="card list" style="margin-top:6px">${S.d.phones.length ? S.d.phones.map(p => { const ps = phoneState(p), a = accByNumber(p.account_number); return `<div class="row tap" data-act="phone:${p.id}"><div class="av ic">📱</div><div class="m"><div class="t">${esc(p.name || 'Téléphone')}${a ? ` <span class="mut">· ${esc(a.holder)}</span>` : ''}</div><div class="s"><span class="dot ${ps.dot}" style="display:inline-block;margin-right:5px"></span>${esc(ps.txt)}${p.balance != null ? ' · ' + da(p.balance) : ''}</div></div><div class="e">${btnLancer(p)}</div><span class="chev">›</span></div>`; }).join('') : empty('📱', 'Aucun téléphone relié')}</div>
+    ${own ? `<div class="card"><div class="lbl">Ajouter un téléphone</div>
+      <label class="f">Lien de partage mysuperclick</label><input id="plink" placeholder="https://mysuperclick.com/s/…" autocomplete="off">
+      <label class="f">Code du lien</label><input id="pcode" type="password" autocomplete="new-password" placeholder="mot de passe du lien">
+      <div class="btns"><button class="btn" id="padd">Ajouter</button><button class="btn s" id="pcheck">Vérifier maintenant</button></div>
+      <div class="mut" style="margin-top:8px">Le code reste dans ta base ; ▶ Lancer le remplit tout seul.</div></div>` : ''}`,
+  (bg, close) => {
+    const padd = $('#padd', bg); if (padd) padd.onclick = async () => {
+      const m = $('#plink', bg).value.trim().match(/\/s\/([A-Za-z0-9_\-]+)/) || $('#plink', bg).value.trim().match(/^([A-Za-z0-9_\-]{16,})$/);
+      if (!m) return toast('Colle le lien complet mysuperclick.com/s/…');
+      padd.disabled = true;
+      const { error } = await sb.from('trdx_phones').insert({ share_token: m[1], password: $('#pcode', bg).value || null });
+      padd.disabled = false;
+      if (error) return toast('Erreur : ' + (error.code === '23505' ? 'lien déjà ajouté' : error.message));
+      toast('Téléphone ajouté, vérification…'); await sb.rpc('trdx_check_now'); close(); setTimeout(() => load(true), 6000);
+    };
+    const pcheck = $('#pcheck', bg); if (pcheck) pcheck.onclick = async () => { const r = await sb.rpc('trdx_check_now'); toast(r.error ? 'Erreur : ' + r.error.message : 'Vérification lancée'); setTimeout(() => load(true), 6000); };
+  });
+}
+function phoneSheet(id) {
+  const p = S.d.phones.find(x => x.id === Number(id)); if (!p) return;
+  const ps = phoneState(p), a = accByNumber(p.account_number), own = isOwner();
+  sheet(`<h3>📱 ${esc(p.name || 'Téléphone')}</h3><div class="mut"><span class="${ps.cls}">${esc(ps.txt)}</span></div>`, `
+    <div class="card hero" style="margin-top:6px"><div class="lbl">Solde BaridiMob</div><div class="big num">${p.balance != null ? da(p.balance) : '–'}</div><div class="mut">${p.balance_at ? 'relevé ' + ago(p.balance_at) + ' · ' + dd(p.balance_at) + ' ' + hm(p.balance_at) : 'pas encore relevé'}</div>
+      ${lienPhone(p) ? `<div style="margin-top:12px">${btnLancer(p, 'full')}</div>` : ''}</div>
+    <div class="card">${kv('Clicker', `<span class="${ps.cls}">${p.running ? 'en marche' : p.running === false ? 'arrêté' : '–'}</span>`)}${kv('Dernière vérification', p.checked_at ? ago(p.checked_at) : '–')}
+      <div class="kv tap" ${a ? `data-acc="${a.id}"` : ''}><span>Compte</span><span>${a ? `${esc(a.holder)}${nc(a.comment)} ›` : esc(p.account_number || 'inconnu')}</span></div>${p.error ? kv('Erreur', `<span class="badc">${esc(p.error)}</span>`) : ''}</div>
+    ${own ? `<div class="card"><label class="f" style="margin-top:0">Nom du téléphone</label><input id="pname" value="${esc(p.name || '')}" placeholder="ex. phone 11">
+      <div class="btns"><button class="btn s" id="psave">Renommer</button><button class="btn d" id="pdel">Retirer</button></div></div>` : ''}`,
+  (bg, close) => {
+    const ps2 = $('#psave', bg); if (ps2) ps2.onclick = async () => { const { error } = await sb.from('trdx_phones').update({ name: $('#pname', bg).value.trim() || null }).eq('id', p.id); if (error) return toast('Erreur : ' + error.message); toast('Renommé'); close(); load(true); };
+    const pd = $('#pdel', bg); if (pd) pd.onclick = async () => { if (pd.dataset.sure !== '1') { pd.dataset.sure = '1'; pd.textContent = 'Sûr ?'; return; } const { error } = await sb.from('trdx_phones').delete().eq('id', p.id); if (error) return toast('Erreur : ' + error.message); toast('Téléphone retiré'); close(); load(true); };
+  });
+}
+function comptesSheet() {
+  sheet(`<h3>Comptes BaridiMob</h3><div class="mut">Liste lue sur TRDX</div>`, `<div class="card list" style="margin-top:6px">${S.d.accounts.map(a => { const d = S.d.dettes.find(x => x.account_id === a.id); return `<div class="row tap" data-acc="${a.id}"><div class="av">${esc(initials(a.holder))}</div><div class="m"><div class="t">${esc(a.holder)}<span class="mut">${nc(a.comment)}</span></div><div class="s">${esc(a.number)}</div></div><div class="e"><span class="badge ${a.status === 'active' ? 'ok' : a.status === 'blocked' ? 'bad' : ''}">${a.status === 'active' ? 'actif' : a.status === 'blocked' ? 'bloqué' : 'désactivé'}</span>${d ? `<div class="s num">${da(d.reste)}</div>` : ''}</div><span class="chev">›</span></div>`; }).join('')}</div>`);
+}
+function salimSheet() {
+  const mb = S.d.membres || [];
+  const P = [['dettes', 'Voir ce qu\'il doit', 'Dette totale et par compte'], ['depots', 'Voir les dépôts clients', 'Montants en DA, sans USDT'], ['lancer', 'Lancer les téléphones', 'Ouvre mysuperclick avec le code'], ['remise', 'Noter une remise à la main', 'En plus des versements Telegram'], ['synchro', 'Synchro TRDX sur son téléphone', 'Son téléphone lit TRDX à la place du tien. Il se connecte à TRDX lui-même']];
+  sheet(`<h3>Accès Salim</h3><div class="mut">Il voit : À virer, Mes comptes, Dépôts. Jamais l'USDT, le taux, le bénéfice ni les réglages.</div>`, `
+    ${mb.map(m => `<div class="card" style="margin-top:6px"><div style="display:flex;justify-content:space-between;align-items:center"><div><b>${esc(m.nom)}</b><div class="mut">${esc(m.email)}</div></div><button class="btn d sm" data-mdel="${esc(m.email)}">Retirer</button></div>
+      ${P.map(([k, t, d]) => `<div class="sw"><div><b>${t}</b><div class="mut">${d}</div></div><label class="tg"><input type="checkbox" data-mperm="${k}" data-memail="${esc(m.email)}" ${(m.perms || {})[k] ? 'checked' : ''}><i></i></label></div>`).join('')}</div>`).join('')}
+    <div class="card" style="margin-top:6px"><div class="lbl">${mb.length ? 'Ajouter une autre personne' : 'Donner l\'accès à Salim'}</div>
+      <label class="f">Son e-mail (celui avec lequel il crée son compte dans l'app)</label><input id="memail" type="email" placeholder="salim@…">
+      <label class="f">Nom affiché</label><input id="mnom" value="Salim">
+      <button class="btn" id="madd" style="margin-top:12px">Donner l'accès</button>
+      <div class="mut" style="margin-top:8px">Salim installe la même app, appuie sur « Créer mon accès » avec cet e-mail, et voit tout de suite son interface.</div></div>`,
+  (bg, close) => {
+    $('#madd', bg).onclick = async () => {
+      const email = $('#memail', bg).value.trim().toLowerCase(), nom = $('#mnom', bg).value.trim() || 'Salim';
+      if (!/^\S+@\S+\.\S+$/.test(email)) return toast('E-mail invalide');
+      const { error } = await sb.from('trdx_membres').upsert({ email, nom });
+      if (error) return toast('Erreur : ' + error.message); haptic(); toast('Accès donné à ' + nom); close(); load(true);
+    };
+    $$('[data-mperm]', bg).forEach(c => c.onchange = async () => {
+      const m = mb.find(x => x.email === c.dataset.memail); const perms = { ...(m.perms || {}), [c.dataset.mperm]: c.checked };
+      const { error } = await sb.from('trdx_membres').update({ perms }).eq('email', m.email);
+      if (error) { c.checked = !c.checked; return toast('Erreur : ' + error.message); } m.perms = perms; toast('Droit mis à jour');
+    });
+    $$('[data-mdel]', bg).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sûr ?'; return; }
+      const { error } = await sb.from('trdx_membres').delete().eq('email', b.dataset.mdel); if (error) return toast('Erreur : ' + error.message); toast('Accès retiré'); close(); load(true);
+    });
+  });
+}
+function alertesSheet() {
+  const rg = S.d.reglages || {};
+  sheet(`<h3>Alertes Telegram</h3><div class="mut">${rg.tg_token ? (rg.tg_chat_id ? '<span class="okc">Bot relié au groupe ✓</span>' : '<span class="warnc">Envoie /start au bot dans le groupe</span>') : 'Pas de bot'}</div>`, `
+    <div class="card" style="margin-top:6px"><div class="sw" style="padding-top:0"><div><b>Alertes</b><div class="mut">Toutes les alertes du bot</div></div><label class="tg"><input type="checkbox" id="ron" ${rg.alerte_on === '0' ? '' : 'checked'}><i></i></label></div>
+      <div class="two"><div><label class="f">Opération bloquée après (min)</label><input id="ratt" type="number" inputmode="numeric" placeholder="10" value="${esc(rg.alerte_attente_min || '')}"></div><div><label class="f">Téléphone muet après (min)</label><input id="rmuet" type="number" inputmode="numeric" placeholder="20" value="${esc(rg.alerte_muet_min || '')}"></div></div>
+      <div class="two"><div><label class="f">Solde USDT bas ($)</label><input id="rlow" type="number" inputmode="decimal" placeholder="ex. 200" value="${esc(rg.alerte_solde_usdt || '')}"></div><div><label class="f">Résumé du soir (h)</label><input id="rres" type="number" inputmode="numeric" placeholder="21" value="${esc(rg.resume_heure || '')}"></div></div>
+      <label class="f">Taux TRDX qui monte : alerte à chaque hausse de + (DA/$, 0 = jamais)</label><input id="rtaux" type="number" inputmode="decimal" step="0.1" placeholder="0.1" value="${esc(rg.alerte_taux_hausse ?? '')}">
+      <label class="f">Écart solde BaridiMob attendu/réel : alerte à partir de (DA, 0 = jamais)</label><input id="recart" type="number" inputmode="numeric" placeholder="2000" value="${esc(rg.alerte_ecart ?? '')}">
+      <label class="f">Limite générale par compte BaridiMob, entrées + sorties (DA)</label><input id="rlg" type="number" inputmode="numeric" placeholder="6000000" value="${esc(rg.limite_generale ?? '')}">
+      <label class="f">Token du bot (BotFather)</label><input id="tgtok" type="password" autocomplete="off" placeholder="${rg.tg_token ? 'enregistré · coller un nouveau pour changer' : '123456:ABC…'}">
+      <button class="btn" id="asave" style="margin-top:14px">Enregistrer</button>
+      <div class="mut" style="margin-top:8px">Commandes du bot : /solde /dettes /resume /benefice</div></div>`,
+  (bg, close) => {
+    $('#ron', bg).onchange = async (e) => { await sb.rpc('trdx_set_reglage', { p_k: 'alerte_on', p_v: e.target.checked ? '' : '0' }); toast(e.target.checked ? 'Alertes activées' : 'Alertes coupées'); load(true); };
+    $('#asave', bg).onclick = () => saveReg(bg, close, [['alerte_attente_min', '#ratt'], ['alerte_muet_min', '#rmuet'], ['alerte_solde_usdt', '#rlow'], ['resume_heure', '#rres'], ['alerte_taux_hausse', '#rtaux'], ['alerte_ecart', '#recart'], ['limite_generale', '#rlg']], $('#tgtok', bg).value.trim());
+  });
+}
+function regSheet() {
+  const rg = S.d.reglages || {};
+  sheet(`<h3>Dettes et bénéfice</h3><div class="mut">Ce qui change les calculs</div>`, `
+    <div class="card" style="margin-top:6px"><div class="lbl">Dettes des titulaires</div>
+      <label class="f">Compter à partir du</label><input id="rdep" type="datetime-local" value="${rg.dettes_depuis ? toLocalInput(rg.dettes_depuis) : ''}">
+      <label class="f">Plafond par titulaire (DA) : alerte au-dessus</label><input id="rplaf" type="number" inputmode="numeric" placeholder="ex. 300000" value="${esc(rg.plafond_dette || '')}"></div>
+    <div class="card"><div class="lbl">Bénéfice taux de change</div>
+      <label class="f">Compter à partir du</label><input id="rben" type="datetime-local" value="${rg.benefice_depuis ? toLocalInput(rg.benefice_depuis) : ''}">
+      <div class="mut" style="margin-top:8px">Chaque recharge USDT détectée sur TRDX prend ton prix d'achat Bybit (le dernier saisi) ; tu peux le changer dans sa fiche. Chaque dépôt client réussi : DA reçus − (USDT − bonus) × ce prix. Le prix d'un lot se change dans sa fiche.</div></div>
+    <button class="btn" id="gsave">Enregistrer</button>`,
+  (bg, close) => { $('#gsave', bg).onclick = () => saveReg(bg, close, [['dettes_depuis', '#rdep', fromLocalInput], ['plafond_dette', '#rplaf'], ['benefice_depuis', '#rben', fromLocalInput]]); });
+}
+async function saveReg(bg, close, list, tok) {
+  const sets = list.map(([k, sel, f]) => [k, f ? f($(sel, bg).value) : $(sel, bg).value]);
+  if (tok) sets.push(['tg_token', tok]);
+  for (const [k, v] of sets) { const r = await sb.rpc('trdx_set_reglage', { p_k: k, p_v: v }); if (r.error) return toast('Erreur : ' + r.error.message); }
+  haptic(); toast(tok ? 'Bot enregistré : envoie /start au bot' : 'Réglages enregistrés'); close(); load(true);
+}
+function mesRegSheet() {
+  const mr = S.d.mes_reglages || {};
+  sheet(`<h3>Mes alertes de solde</h3><div class="mut">Affichées en haut de « À virer »</div>`, `
+    <div class="card" style="margin-top:6px"><label class="f" style="margin-top:0">Solde Baridi trop haut (DA) : pense à vider</label><input id="mhi" type="number" inputmode="numeric" placeholder="ex. 400000" value="${esc(mr.baridi_haut || '')}">
+      <label class="f">Solde Baridi trop bas (DA) : retrait risqué</label><input id="mlo" type="number" inputmode="numeric" placeholder="ex. 20000" value="${esc(mr.baridi_bas || '')}">
+      <button class="btn" id="msave" style="margin-top:14px">Enregistrer</button></div>`,
+  (bg, close) => { $('#msave', bg).onclick = async () => {
+    for (const [k, sel] of [['baridi_haut', '#mhi'], ['baridi_bas', '#mlo']]) { const r = await sb.rpc('trdx_salim_reglage', { p_k: k, p_v: $(sel, bg).value }); if (r.error) return toast('Erreur : ' + r.error.message); }
+    toast('Enregistré'); close(); load(true); }; });
+}
+// ---------- Synchro TRDX sur ce téléphone (APK : service natif TrdxSync) ----------
+const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const tsync = (m, o = {}) => window.Capacitor.nativePromise('TrdxSync', m, o);
+async function tsyncSheet() {
+  let st = {};
+  try { st = await tsync('status'); } catch (e) { return toast('Synchro indisponible : mets à jour l\'APK'); }
+  const on = st.running, ok = /^OK/.test(st.status || '');
+  sheet(`<h3>Synchro TRDX sur ce téléphone</h3><div class="mut">Remplace le PC : ton téléphone lit TRDX toutes les 2 min en arrière-plan (lecture seule) et garde la session ouverte.</div>`, `
+    <div class="card hero" style="margin-top:6px"><div class="lbl">État</div><div class="big ${on ? (ok ? 'okc' : 'warnc') : 'badc'}" style="font-size:22px">${on ? 'En marche' : 'Arrêtée'}</div><div class="mut">${esc(st.status || '')}${st.at ? ' · ' + hm(new Date(st.at)) : ''}</div></div>
+    <div class="card list menu">
+      <div class="row tap" id="ts1"><div class="av ic">🔑</div><div class="m"><div class="t">1. Me connecter à TRDX</div><div class="s">Ouvre lk.trdxalger.com : connecte-toi toi-même, puis reviens</div></div><span class="chev">›</span></div>
+      <div class="row tap" id="ts2"><div class="av ic">🔋</div><div class="m"><div class="t">2. Autoriser en arrière-plan</div><div class="s">${st.battery ? '<span class="okc">Autorisé ✓</span>' : 'Sinon Android peut couper la synchro écran éteint'}</div></div><span class="chev">›</span></div>
+    </div>
+    <button class="btn" id="ts3" style="margin-top:12px">${on ? 'Relancer la synchro' : '3. Démarrer la synchro'}</button>
+    ${on ? '<button class="btn d" id="ts4" style="margin-top:8px">Arrêter</button>' : ''}
+    <div class="mut" style="margin-top:10px">Elle redémarre seule après un redémarrage du téléphone. Si TRDX te déconnecte quand même, une notification te le dit : refais l'étape 1.</div>`,
+    (bg, close) => {
+      $('#ts1', bg).onclick = () => tsync('openSite');
+      $('#ts2', bg).onclick = () => tsync('battery');
+      $('#ts3', bg).onclick = async () => {
+        const { data, error } = await sb.rpc('trdx_push_key');
+        if (error || !data) return toast('Erreur : ' + (error ? error.message : 'clé introuvable'));
+        try { await tsync('start', { key: data }); haptic(); toast('Synchro démarrée'); close(); setTimeout(tsyncSheet, 4000); } catch (e) { toast('Erreur : ' + (e.message || e)); }
+      };
+      const st4 = $('#ts4', bg); if (st4) st4.onclick = async () => { await tsync('stop'); toast('Synchro arrêtée'); close(); };
+    });
+}
+function themeSheet() {
+  const theme = localStorage.getItem('trdx2-theme') || 'dark';
+  sheet(`<h3>Apparence</h3>`, `<div class="card" style="margin-top:6px">${seg2('theme', [['dark', '🌙 Sombre'], ['light', '☀️ Clair'], ['auto', 'Auto']], theme)}<div class="mut" style="margin-top:10px">Auto suit le réglage du téléphone.</div></div>`,
+    (bg, close) => { $$('[data-theme]', bg).forEach(b => b.onclick = () => { localStorage.setItem('trdx2-theme', b.dataset.theme); applyTheme(); close(); }); });
+}
+function detteSheet() {
+  const rows = S.d.dettes.filter(d => Number(d.reste) !== 0 || d.status === 'active');
+  sheet(`<h3>Solde des comptes</h3><div class="mut">Par compte · dû calculé en dessous</div>`, `<div class="card list" style="margin-top:6px">${rows.map(d => `<div class="row tap" data-acc="${d.account_id}"><div class="av">${esc(initials(d.holder))}</div><div class="m"><div class="t">${esc(d.holder)}<span class="mut">${nc(d.comment)}</span></div><div class="s">Dû calculé ${da(d.reste)}</div></div><div class="e"><div class="amt num accc">${soldeOf(d) != null ? da(soldeOf(d)) : '–'}</div></div><span class="chev">›</span></div>`).join('')}</div>`);
+}
+// actions ouvertes par data-act (cartes, chiffres, alertes, lignes)
+function act(a) {
+  const [k, v] = [a.split(':')[0], a.slice(a.indexOf(':') + 1)];
+  const M = { tsync: tsyncSheet, mouv: mouvSheet, solde: soldeSheet, vers: versListSheet, phones: phonesSheet, comptes: comptesSheet, salim: salimSheet, alertes: alertesSheet, reg: regSheet, theme: themeSheet, mesreg: mesRegSheet, dette: detteSheet };
+  if (M[k]) return M[k]();
+  if (k === 'phone') return phoneSheet(v);
+  if (k === 'acc') return accSheet(Number(v));
+  if (k === 'att') return attSheet(Number(v));
+  if (k === 'mv') return mvSheet(Number(v));
+  if (k === 'calc') { const t = document.getElementById('calc-tpl'); return sheet("<h3>Comment le bénéfice est calculé</h3>", t ? t.innerHTML : ''); }
+  if (k === 'nav-att') { const r = attOf(Number(v)); return nav(r && dayKey(r.base_at) === today() ? `per=today&st=success&acc=${v}` : `per=7&st=success&acc=${v}`); }
+  if (k === 'v') return versSheet(v);
+  if (k === 'lot') return lotSheet(v);
+  if (k === 'tab') return go(v);
+  if (k === 'vue') { if (v === 'salim') localStorage.setItem('trdx2-vue', 'salim'); else localStorage.removeItem('trdx2-vue'); closeSheets(); S.role = null; S.ready = false; S.tab = ''; render(); return load('role'); }
+  if (k === 'ext') return openExt(v);
+}
+function openExt(url) { if (window.cordova && window.cordova.InAppBrowser) window.cordova.InAppBrowser.open(url, '_system'); else window.open(url, '_blank', 'noopener'); }
+// navigation filtrée vers Opérations / Dépôts (data-nav="per=day&day=…&st=success")
+function nav(spec) {
+  const q = new URLSearchParams(spec); S.f = { ...F0 }; q.forEach((v, k) => { if (k in S.f) S.f[k] = v; });
+  closeSheets();
+  if (S.tab === 'ops') { render(); window.scrollTo(0, 0); } else go('ops');
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest && e.target.closest('[data-alhide],[data-alcol],[data-alshow]'); if (!t) return;
+  e.preventDefault(); e.stopPropagation(); haptic();
+  if (t.dataset.alhide) { const h = JSON.parse(localStorage.getItem('trdx2-alhid') || '[]'); h.push(t.dataset.alhide); localStorage.setItem('trdx2-alhid', JSON.stringify(h.slice(-60))); toast('Alerte masquée : elle reviendra si elle change'); }
+  if (t.dataset.alcol) localStorage.setItem('trdx2-alcol', localStorage.getItem('trdx2-alcol') === '1' ? '0' : '1');
+  if (t.dataset.alshow) localStorage.removeItem('trdx2-alhid');
+  S.quiet = true; render(); S.quiet = false;
+}, true);
+document.addEventListener('click', (e) => {
+  const el = e.target.closest && e.target.closest('[data-act],[data-nav],[data-ext],[data-acc],[data-op],[data-go],[data-dprix]'); if (!el || e.target.closest('[data-lancer],[data-alhide],[data-alcol],[data-alshow],[data-copy],[data-ripimg]')) return;
+  e.preventDefault(); e.stopPropagation(); haptic();
+  if (el.dataset.dprix) return changePrix(el);
+  if (el.dataset.go) return go(el.dataset.go);
+  if (el.dataset.acc) return accSheet(Number(el.dataset.acc));
+  if (el.dataset.op) return opSheet(el.dataset.op);
+  if (el.dataset.ext) return openExt(el.dataset.ext);
+  if (el.dataset.nav) return nav(el.dataset.nav);
+  act(el.dataset.act);
+}, true);
+
+// ---------- fiches ----------
+function sheet(head, body, onBind) {
+  const bg = document.createElement('div'); bg.className = 'sb';
+  bg.innerHTML = `<div class="sh"><div class="hd"><div class="grab"></div>${head}<button class="x" aria-label="Fermer">×</button></div>${body}</div>`;
+  document.body.appendChild(bg); document.body.style.overflow = 'hidden';
+  let closed = false;
+  const close = (fromPop) => { if (closed) return; closed = true; bg.classList.add('out'); setTimeout(() => { bg.remove(); if (!$('.sb')) { document.body.style.overflow = ''; render(); } }, 210); if (!fromPop && history.state && history.state.sheet) history.back(); };
+  bg.onclick = (e) => { if (e.target === bg) close(); };
+  $('.x', bg).onclick = () => close();
+  history.pushState({ sheet: 1 }, '');
+  bg._close = close;
+  // glisser vers le bas pour fermer
+  const sh = $('.sh', bg); let y0 = null, dy = 0;
+  sh.addEventListener('touchstart', (e) => { if (sh.scrollTop <= 0) { y0 = e.touches[0].clientY; dy = 0; } }, { passive: true });
+  sh.addEventListener('touchmove', (e) => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy > 0) { sh.style.transform = `translateY(${dy}px)`; sh.style.transition = 'none'; } }, { passive: true });
+  sh.addEventListener('touchend', () => { if (y0 == null) return; sh.style.transition = 'transform .25s var(--ease)'; if (dy > 110) close(); else sh.style.transform = ''; y0 = null; });
+  onBind && onBind(bg, close);
+}
+window.addEventListener('popstate', () => { const s = $$('.sb').pop(); if (s && s._close) s._close(true); });
+
+// ---------- événements ----------
+function closeSheets() { $$('.sb').forEach(x => x.remove()); document.body.style.overflow = ''; }
+async function changePrix(b) {
+  const v = prompt("Prix d'achat réel (DA pour 1 $)", b.dataset.v || ''); if (v == null) return;
+  const n = Number(String(v).replace(',', '.')); if (!(n >= 100 && n <= 1000)) return toast('Prix invalide');
+  const { error } = await sb.from('trdx_topups').update({ prix: n, prix_source: 'manuel' }).eq('operation_id', b.dataset.dprix);
+  if (error) return toast('Erreur : ' + error.message);
+  if ((S.d.depots || [])[0]?.operation_id === b.dataset.dprix) await sb.rpc('trdx_set_reglage', { p_k: 'prix_achat_defaut', p_v: String(n) });
+  toast('Prix modifié'); closeSheets(); load(true);
+}
+function bindView() {
+  $$('[data-gopend]').forEach(el => el.onclick = (e) => { e.preventDefault(); S.f.st = 'pending'; S.f.per = 'today'; go('ops'); });
+  $$('[data-f]').forEach(el => el.onclick = () => { haptic(); S.f[el.dataset.f] = el.dataset.v; S.lim = 120; S.quiet = true; render(); S.quiet = false; });
+  const facc = $('#facc'); if (facc) facc.onchange = () => { S.f.acc = facc.value; render(); };
+  const ftype = $('#ftype'); if (ftype) ftype.onchange = () => { S.f.type = ftype.value; render(); };
+  const fq = $('#fq'); if (fq) fq.oninput = () => { S.f.q = fq.value; clearTimeout(fq._t); fq._t = setTimeout(() => { const pos = fq.selectionStart; render(); const n = $('#fq'); n.focus(); n.setSelectionRange(pos, pos); }, 300); };
+  const csv = $('#csv'); if (csv) csv.onclick = exportCsv;
+  const more = $('#more'); if (more) more.onclick = () => { S.lim += 120; S.quiet = true; render(); S.quiet = false; };
+  $$('[data-theme]').forEach(b => b.onclick = () => { localStorage.setItem('trdx2-theme', b.dataset.theme); applyTheme(); render(); });
+  const rsave = $('#rsave'); if (rsave) rsave.onclick = async () => {
+    const sets = [['alerte_solde_usdt', $('#rlow').value], ['dettes_depuis', fromLocalInput($('#rdep').value)], ['alerte_attente_min', $('#ratt').value], ['resume_heure', $('#rres').value], ['alerte_on', $('#ron').checked ? '' : '0']];
+    const tok = $('#tgtok').value.trim(); if (tok) sets.push(['tg_token', tok]);
+    rsave.disabled = true;
+    for (const [k, v] of sets) { const r = await sb.rpc('trdx_set_reglage', { p_k: k, p_v: v }); if (r.error) { rsave.disabled = false; return toast('Erreur : ' + r.error.message); } }
+    haptic(); toast(tok ? 'Bot enregistré : envoie /start au bot' : 'Réglages enregistrés'); load(true);
+  };
+  const ron = $('#ron'); if (ron) ron.onchange = async () => { await sb.rpc('trdx_set_reglage', { p_k: 'alerte_on', p_v: ron.checked ? '' : '0' }); toast(ron.checked ? 'Alertes activées' : 'Alertes coupées'); };
+  const padd = $('#padd'); if (padd) padd.onclick = async () => {
+    const m = $('#plink').value.trim().match(/\/s\/([A-Za-z0-9_\-]+)/) || $('#plink').value.trim().match(/^([A-Za-z0-9_\-]{16,})$/);
+    if (!m) return toast('Colle le lien complet mysuperclick.com/s/…');
+    padd.disabled = true;
+    const { error } = await sb.from('trdx_phones').insert({ share_token: m[1], password: $('#pcode').value || null });
+    padd.disabled = false;
+    if (error) return toast('Erreur : ' + (error.code === '23505' ? 'lien déjà ajouté' : error.message));
+    toast('Téléphone ajouté, vérification…'); await sb.rpc('trdx_check_now'); setTimeout(() => load(true), 6000);
+  };
+  const pcheck = $('#pcheck'); if (pcheck) pcheck.onclick = async () => { const r = await sb.rpc('trdx_check_now'); toast(r.error ? 'Erreur : ' + r.error.message : 'Vérification lancée'); setTimeout(() => load(true), 6000); };
+  $$('[data-delphone]').forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sûr ?'; return; }
+    const { error } = await sb.from('trdx_phones').delete().eq('id', b.dataset.delphone);
+    if (error) return toast('Erreur : ' + error.message); toast('Téléphone retiré'); load(true);
+  });
+  const lo = $('#logout'); if (lo) lo.onclick = logout;
+  // compteur animé du solde
+  const c = $('[data-count]'); if (c && !c._done && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const target = Number(c.dataset.count), last = Number(sessionStorage.getItem('trdx2-last') || 0);
+    if (last && Math.abs(target - last) > 0.01) { const t0 = performance.now(); const step = (t) => { const k = Math.min(1, (t - t0) / 700), e = 1 - Math.pow(1 - k, 3); c.textContent = us(last + (target - last) * e); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+    sessionStorage.setItem('trdx2-last', String(target)); c._done = 1;
+  }
+}
+
+// ---------- tirer pour actualiser + glisser entre onglets ----------
+(() => {
+  let y0 = null, x0 = null, pull = 0, horiz = null; const ptr = $('#ptr');
+  document.addEventListener('touchstart', (e) => { if ($('.sb') || !S.user) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; pull = 0; horiz = null; }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if (horiz == null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) horiz = Math.abs(dx) > Math.abs(dy) * 1.4;
+    if (!horiz && window.scrollY <= 0 && dy > 0) { pull = Math.min(110, dy * .5); ptr.style.opacity = Math.min(1, pull / 60); ptr.style.transform = `translateY(${pull - 40}px) rotate(${pull * 3}deg)`; }
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (y0 == null) return;
+    const dx = (e.changedTouches[0]?.clientX ?? x0) - x0;
+    if (horiz && Math.abs(dx) > 80 && !e.target.closest('.seg,.chips,input,select')) {
+      const T = TABS(), i = T.findIndex(t => t[0] === S.tab) + (dx < 0 ? 1 : -1);
+      if (i >= 0 && i < T.length) go(T[i][0]);
+    } else if (pull > 60) {
+      ptr.classList.add('go'); ptr.style.transform = 'translateY(20px)';
+      load(true).finally(() => { ptr.classList.remove('go'); ptr.style.opacity = 0; ptr.style.transform = 'translateY(-40px)'; });
+    } else { ptr.style.opacity = 0; ptr.style.transform = 'translateY(-40px)'; }
+    y0 = null; pull = 0;
+  });
+  window.addEventListener('scroll', () => { const h = $('header'); if (h) h.classList.toggle('sc', window.scrollY > 4); }, { passive: true });
+  window.addEventListener('resize', placeInd);
+})();
+
+// ---------- connexion ----------
+function loginView() {
+  return `<div class="login view"><div class="brand"><div class="lg">T</div></div><h1>TRDX Caisse</h1>
+    <div class="mut" style="margin-bottom:18px">Wallet TRDX, comptes BaridiMob et virements. Accès privé : adem et Salim.</div>
+    <label class="f">E-mail</label><input id="le" type="email" autocomplete="username">
+    <label class="f">Mot de passe</label><input id="lp" type="password" autocomplete="current-password">
+    <button class="btn" id="lgo" style="margin-top:16px">Se connecter</button>
+    <button class="btn g" id="lnew" style="margin-top:6px">Créer mon accès</button>
+    <div class="mut" id="lmsg" style="margin-top:10px;text-align:center"></div></div>`;
+}
+function bindLogin() {
+  const msg = (t) => $('#lmsg').textContent = t;
+  $('#lgo').onclick = async () => {
+    msg('Connexion…');
+    const { data, error } = await sb.auth.signInWithPassword({ email: $('#le').value.trim(), password: $('#lp').value });
+    if (error) return msg(error.message === 'Invalid login credentials' ? 'E-mail ou mot de passe incorrect.' : error.message);
+    S.user = data.user; S.role = null; S.ready = false; render(); load('role');
+  };
+  $('#lp').onkeydown = (e) => { if (e.key === 'Enter') $('#lgo').click(); };
+  $('#lnew').onclick = async () => {
+    const email = $('#le').value.trim(), password = $('#lp').value;
+    if (!email || password.length < 8) return msg("Entre ton e-mail et un mot de passe d'au moins 8 caractères.");
+    msg('Création…');
+    const { data, error } = await sb.auth.signUp({ email, password });
+    if (error) return msg(error.message);
+    if (data.session) { S.user = data.user; S.role = null; S.ready = false; render(); load('role'); } else msg('Accès créé. Ouvre le lien reçu par e-mail, puis connecte-toi.');
+  };
+}
+
+// ---------- démarrage ----------
+(async () => {
+  loadCache();
+  const { data } = await sb.auth.getSession();
+  S.user = data.session?.user || null;
+  render();
+  if (S.user) load(S.role ? true : 'role');
+  sb.auth.onAuthStateChange((_e, s) => { const u = s?.user || null; if (!!u !== !!S.user) { S.user = u; render(); if (u) load('role'); } });
+  setInterval(() => { if (S.user && !document.hidden && !$('.sb')) load(false); }, 30000);
+  setInterval(() => { if (S.user && document.hidden && isNative()) load(false); }, 60000); // en arrière-plan : nouveau virement -> notification Android
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.user) load(false); });
+  matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', applyTheme);
+})();
+</script>
+</body>
+</html>
