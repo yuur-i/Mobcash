@@ -209,7 +209,7 @@ main.quiet .view,main.quiet .stag>*,main.quiet .bars i{animation:none!important}
    Données : 1 appel rpc trdx_app (tout), rafraîchi léger (2 jours) toutes les 30 s.
    Lecture seule sur TRDX. Écritures : remises, téléphones, réglages, prix des dépôts USDT.
    ===================================================================== */
-const VERSION = '2.10.0';
+const VERSION = '2.11.0';
 const SB_URL = 'https://cwghajmsadjtibdqjxmr.supabase.co';
 const SB_KEY = 'sb_publishable_A43gJS9XLESpkt2er91z1Q_Xmgnmk5e';
 const TZ = 'Africa/Algiers';
@@ -261,7 +261,18 @@ const phoneFor = (number) => S.d.phones.find(p => p.account_number === number);
 const stLabel = (s) => s === 'success' ? 'Réussie' : s === 'failed' ? 'Échouée' : s === 'cancel' ? 'Annulée' : s === 'new' ? 'Nouvelle' : WORK.includes(s) ? 'En cours' : s;
 const stBadge = (s) => s === 'success' ? 'ok' : (s === 'failed' || s === 'cancel') ? 'bad' : s === 'new' ? 'acc' : 'info';
 const amtOf = (o) => Number(o.real_dzd ?? o.initial_dzd ?? 0);
-function toast(t) { $$('.toast').forEach(e => e.remove()); const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2600); }
+// ---------- journal d'erreurs (envoyé à la base, regroupé, lu dans Plus › Santé) ----------
+const ERRS = { last: 0, n: 0 };
+function logErr(src, msg, ctx) {
+  try {
+    const now = Date.now(); if (now - ERRS.last > 60000) { ERRS.last = now; ERRS.n = 0; } if (++ERRS.n > 5) return;
+    if (typeof sb === 'undefined' || !sb || !S.user) return;
+    sb.rpc('trdx_log_error', { p_src: src, p_msg: String(msg || '?').slice(0, 500), p_ctx: { v: VERSION, tab: S.tab || null, native: isNative(), ...(ctx || {}) } }).then(() => {}, () => {});
+  } catch (e) {}
+}
+window.addEventListener('error', (e) => logErr('app', (e.message || 'erreur') + (e.filename ? ' @' + String(e.filename).split('/').pop() + ':' + e.lineno : '')));
+window.addEventListener('unhandledrejection', (e) => logErr('app', 'promesse : ' + ((e.reason && (e.reason.message || e.reason)) || '?')));
+function toast(t) { if (/^Erreur/i.test(String(t))) logErr('ui', t); $$('.toast').forEach(e => e.remove()); const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2600); }
 const haptic = () => { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} };
 // Bouton « Lancer » : ouvre le lien mysuperclick du téléphone et remplit son code tout seul (code relu par trdx_phone_code, propriétaire seulement).
 const lienPhone = (p) => p && p.share_token ? 'https://mysuperclick.com/s/' + encodeURIComponent(p.share_token) : '';
@@ -453,6 +464,27 @@ function retCard(o) {
   return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div style="min-width:0"><div class="mid num">${da(amtOf(o))}</div>
     <div class="mut">${esc(o.customer_name || 'Client')} · ${accLabel(o.account_id)} · ${hm(o.created_at)}</div></div><span class="badge ${stBadge(o.status)}">${stLabel(o.status)}</span></div>
     <div class="btns"><button class="btn s sm" data-copy="${Math.round(amtOf(o))}">Copier le montant</button><button class="btn sm" data-ext="${trdxOpUrl(o)}">Ouvrir sur TRDX ↗</button></div></div>`;
+}
+async function santeSheet() {
+  const { data, error } = await sb.rpc('trdx_sante');
+  if (error) return toast('Erreur santé : ' + error.message);
+  const h = data || {};
+  const min = (d) => d ? (Date.now() - new Date(d)) / 60000 : 1e9;
+  const ligne = (ic, t, ok, txt, act) => `<div class="row${act ? ' tap' : ''}"${act ? ` data-act="${act}"` : ''}><div class="av ic">${ic}</div><div class="m"><div class="t">${t}</div><div class="s">${txt}</div></div><span class="dot ${ok === true ? 'ok' : ok === false ? 'bad' : 'warn'}"></span></div>`;
+  const sy = h.sync || {}, cr = h.cron || {}, bo = h.bot || {};
+  const rows = [
+    ligne('🔄', 'Synchro TRDX', sy.logged_in && min(sy.pushed_at) < 6 ? true : min(sy.pushed_at) < 15 ? null : false, `${sy.logged_in ? 'connecté' : 'déconnecté de TRDX'} · dernier envoi ${ago(sy.pushed_at)}${sy.script ? ' · script v' + esc(sy.script) : ''}`, 'solde'),
+    ...(h.phones || []).map(p => ligne('📱', esc(p.name || 'Téléphone'), p.error ? false : !p.running ? null : min(p.balance_at) < 15, `${p.error ? esc(p.error) : p.running ? 'clicker en marche' : 'clicker arrêté'} · solde lu ${ago(p.balance_at)}`, 'phones')),
+    ligne('⏱️', 'Surveillance automatique (toutes les 2 min)', min(cr.last) < 5 && !cr.ko_1h, `dernier passage ${ago(cr.last)} · ${cr.ok_1h || 0} OK / ${cr.ko_1h || 0} échec(s) en 1 h`),
+    ligne('🤖', 'Bot et alertes Telegram', !bo.ko_1h, `dernier envoi ${ago(bo.last)}${bo.ko_1h ? ` · ${bo.ko_1h} échec(s) en 1 h` : ''}`),
+    ligne('🧰', "Erreurs de l'app (24 h)", !h.erreurs_24h ? true : h.erreurs_24h < 5 ? null : false, h.erreurs_24h ? `${h.erreurs_24h} · dernière : ${esc((h.derniere_erreur || {}).msg || '')}` : 'aucune'),
+  ];
+  let errs = [];
+  if (isOwner()) { const r = await sb.rpc('trdx_errors_list', { p_n: 30 }); errs = r.data || []; }
+  sheet(`<h3>Santé du système</h3><div class="mut">Vert = tout va bien · orange = à surveiller · rouge = à régler</div>`, `
+    <div class="card list menu" style="margin-top:6px">${rows.join('')}</div>
+    ${isOwner() ? `${sec("Journal d'erreurs")}<div class="card list">${errs.length ? errs.map(e => `<div class="row"><div class="m"><div class="t" style="font-size:13px">${esc(e.msg)}</div><div class="s">${dd(e.at)} ${hm(e.at)} · ${esc(e.src)} · ${esc(e.who || '')}${e.n > 1 ? ' · ×' + e.n : ''}</div></div></div>`).join('') : empty('✅', 'Aucune erreur enregistrée')}</div>` : ''}
+    <div class="foot">TRDX Caisse v${VERSION}</div>`);
 }
 function retraitsSheet() {
   const L = retraitsAFaire();
@@ -778,6 +810,7 @@ function plusView() {
       ${mrow('phones', '📱', 'Téléphones', `${okPh}/${ph.length} clickers en marche`)}
       ${isNative() && can('synchro') ? mrow('tsync', '📲', 'Synchro TRDX sur ce téléphone', `<span class="dot ${syncInfo().dot}" style="display:inline-block;margin-right:5px"></span>${esc(syncInfo().txt)}`) : ''}
       ${mrow('mesreg', '🔔', 'Mes alertes de solde', mr.baridi_haut || mr.baridi_bas ? `haut ${mr.baridi_haut ? da(mr.baridi_haut) : '–'} · bas ${mr.baridi_bas ? da(mr.baridi_bas) : '–'}` : 'Pas de seuil réglé')}
+      ${mrow('sante', '🩺', 'Santé du système', 'Synchro, clickers, erreurs')}
       ${mrow('theme', '🎨', 'Apparence', themeL)}
     </div>
     ${S.vraiOwner ? `<div class="card list menu">${mrow('vue:moi', '↩️', 'Revenir à mon interface', 'Tu es en aperçu de l\'interface de Salim')}</div>` : ''}
@@ -800,6 +833,7 @@ function plusView() {
     ${mrow('salim', '👤', 'Accès Salim', mb.length ? mb.map(m => esc(m.nom)).join(', ') + ' · droits' : 'Pas encore ajouté', mb.length ? '' : '<span class="badge warn">à faire</span>')}
     ${mrow('alertes', '🔔', 'Alertes Telegram', rg.alerte_on === '0' ? 'Coupées' : rg.tg_chat_id ? 'Bot relié · résumé à ' + (rg.resume_heure || 21) + ' h' : 'Bot pas relié')}
     ${mrow('reg', '⚙️', 'Dettes et bénéfice', `Dettes ${rg.dettes_depuis ? 'depuis le ' + dd(rg.dettes_depuis) : 'sur tout'} · plafond ${rg.plafond_dette ? da(rg.plafond_dette) : 'aucun'}`)}
+    ${mrow('sante', '🩺', 'Santé du système', 'Synchro, clickers, bot, erreurs')}
     ${mrow('theme', '🎨', 'Apparence', themeL)}
   </div>
   <div class="card"><div class="mut">Connecté : ${esc(S.user.email)} · propriétaire</div><button class="btn d" id="logout" style="margin-top:12px">Se déconnecter</button></div>
@@ -1192,7 +1226,7 @@ function detteSheet() {
 // actions ouvertes par data-act (cartes, chiffres, alertes, lignes)
 function act(a) {
   const [k, v] = [a.split(':')[0], a.slice(a.indexOf(':') + 1)];
-  const M = { retraits: retraitsSheet, tsync: tsyncSheet, mouv: mouvSheet, solde: soldeSheet, vers: versListSheet, phones: phonesSheet, comptes: comptesSheet, salim: salimSheet, alertes: alertesSheet, reg: regSheet, theme: themeSheet, mesreg: mesRegSheet, dette: detteSheet };
+  const M = { sante: santeSheet, retraits: retraitsSheet, tsync: tsyncSheet, mouv: mouvSheet, solde: soldeSheet, vers: versListSheet, phones: phonesSheet, comptes: comptesSheet, salim: salimSheet, alertes: alertesSheet, reg: regSheet, theme: themeSheet, mesreg: mesRegSheet, dette: detteSheet };
   if (M[k]) return M[k]();
   if (k === 'phone') return phoneSheet(v);
   if (k === 'acc') return accSheet(Number(v));
