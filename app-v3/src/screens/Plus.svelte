@@ -11,8 +11,8 @@
   onMount(async () => { if (natif()) notif = await etatNotif(); });
   const proprio = $derived(etat.role === 'proprietaire');
   const entrees = $derived(proprio
-    ? [['rapports', 'Rapports', 'Caissiers les plus performants et commission de chacun'], ['salim', 'Contrôle de Salim', 'Encaissé, espèces en main, remises, validations'], ['journal', 'Journal du jour', 'Tout ce qui s’est passé aujourd’hui'], ['caisse', 'Caisse', 'Trésorerie du mois, USDT, dépenses'], ['import', 'Import et rapprochement', 'Automatique avec AutoMob, ou fichiers CSV du site'], ['reglages', 'Réglages', 'Limites, accès de Salim, tournée'], ['saisie', 'Saisie manuelle', 'Dépôt ou paiement sans le site'], ['tournee', 'Tournée de Salim', 'Arrêts du jour et encaissements']]
-    : [['journal', 'Journal du jour', 'Vos opérations du jour'], ['saisie', 'Saisie manuelle', 'Dépôt ou encaissement sans le site']]);
+    ? [['rapports', 'Rapports', 'Caissiers les plus performants et commission de chacun'], ['salim', 'Contrôle de Salim', 'Encaissé, espèces en main, remises, validations'], ['journal', 'Journal du jour', 'Tout ce qui s’est passé aujourd’hui'], ['caisse', 'Caisse', 'Trésorerie du mois, USDT, dépenses'], ['automob', 'AutoMob', 'Téléphone payeur : état, batterie, relancer à distance'], ['import', 'Import et rapprochement', 'Automatique toutes les 10 min, ou fichiers CSV du site'], ['erreurs', 'Journal des erreurs', 'Erreurs de Moby, d’AutoMob et du serveur'], ['reglages', 'Réglages', 'Limites, accès de Salim, tournée'], ['saisie', 'Saisie manuelle', 'Dépôt ou paiement sans le site'], ['tournee', 'Tournée de Salim', 'Arrêts du jour et encaissements']]
+    : [['journal', 'Journal du jour', 'Vos opérations du jour'], ['saisie', 'Saisie manuelle', 'Dépôt ou encaissement sans le site'], ...(etat.permPay ? [['automob', 'AutoMob', 'Téléphone payeur : état et relance']] : [])]);
   const MODES = [['auto', 'Auto'], ['clair', 'Clair'], ['sombre', 'Sombre']];
 </script>
 
@@ -53,7 +53,7 @@
   {/if}
 </section>
 {#if notif && etat.role === 'proprietaire'}
-  <p class="ancienne">Notifications Telegram : {notif.running ? 'actives' : 'arrêtées'}{notif.lastError ? ' · ' + notif.lastError : ''}</p>
+  <p class="ancienne">Notifications Telegram : {notif.running ? (notif.direct ? 'actives, instantanées' : 'actives (vérification toutes les 15 s)') : 'arrêtées'}{notif.lastError ? ' · ' + notif.lastError : ''}</p>
 {/if}
 <p class="ancienne">Moby · version du {VERSION}</p>
 <a class="ancienne" href="../v2/">Ouvrir l'ancienne app (v2)</a>

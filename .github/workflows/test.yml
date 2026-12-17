@@ -39,3 +39,7 @@ jobs:
       - run: npm run check
       - run: npm run test:core
       - run: npm run build
+      # Test automatique avant mise en ligne : chaque écran ouvert en mode démo (adem et Salim), aucune erreur JavaScript.
+      - run: npm install --no-save playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/smoke.mjs

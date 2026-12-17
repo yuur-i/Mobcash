@@ -46,6 +46,7 @@ public class PayerService extends Service {
         site = new SiteWeb(this, new WebView(this), true, this::onEvent);
         site.home();
         h.postDelayed(watch, 1000);
+        h.postDelayed(beat, 5000);
         // Demandes Telegram : désormais affichées par Moby (moby-native/NotifService), plus par AutoMob.
     }
 
@@ -82,7 +83,9 @@ public class PayerService extends Service {
     }
 
     void onEvent(String ev) {
+        if (ev.equals("SYNC_OK")) { Health.loggedIn = true; Health.lastOk = System.currentTimeMillis(); return; }
         if (ev.equals("DECONNECTE")) {
+            Health.loggedIn = false;
             long now = System.currentTimeMillis();
             if (now - lastRelogin < 60000) return; // pas plus d'une tentative par minute
             lastRelogin = now;
@@ -95,6 +98,7 @@ public class PayerService extends Service {
             if (codeWaitSince == 0) codeWaitSince = System.currentTimeMillis() - 60000;
             Store.waitingCode(true);
         } else if (ev.startsWith("PAID:")) {
+            Health.loggedIn = true; Health.lastOk = Health.lastPaid = System.currentTimeMillis(); Health.lastPaidText = ev.substring(5);
             notifyText("Payé " + ev.substring(5));
         }
     }
@@ -107,6 +111,24 @@ public class PayerService extends Service {
             h.postDelayed(this, 30000);
         }
     };
+
+    /** Toutes les 30 s : état envoyé à la base (Moby l'affiche) ; exécute la commande éventuelle envoyée depuis Moby. */
+    private final Runnable beat = new Runnable() {
+        @Override public void run() {
+            final Context app = getApplicationContext();
+            new Thread(() -> {
+                String cmd = Health.beat(app);
+                if (cmd != null) h.post(() -> command(cmd));
+            }).start();
+            h.postDelayed(this, 30000);
+        }
+    };
+    void command(String cmd) {
+        if (site == null) return;
+        if (cmd.equals("reload")) { Store.status("relance demandée depuis Moby"); notifyText("Relance demandée depuis Moby"); site.web.onResume(); site.home(); }
+        else if (cmd.equals("relogin")) { Store.status("reconnexion demandée depuis Moby"); notifyText("Reconnexion au site…"); lastRelogin = System.currentTimeMillis(); site.relogin(); }
+        else if (cmd.equals("sync")) site.js("window.__mcSync && window.__mcSync()");
+    }
 
     /** Toutes les secondes pendant une connexion : attend le code Reddy et le colle. */
     private final Runnable watch = new Runnable() {

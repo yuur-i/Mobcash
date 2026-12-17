@@ -75,13 +75,29 @@
   function startPayer() {
     if (!cfg.payer) { say('connecté au site'); return; }
     if (!cfg.key) { say('clé payeur manquante dans AutoMob'); return; }
-    const SB_URL = cfg.sbUrl, SB_ANON = cfg.sbAnon, SITE_KEY = cfg.key;
+    const SB_URL = cfg.sbUrl, SB_ANON = cfg.sbAnon;
+    let SITE_KEY = cfg.key;
     const SUPERAGENT = 133463, MASTER = 173147, EVERY_MS = 3000; // file des paiements interrogée toutes les 3 s
     const rpc = async (fn, args) => {
       const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SB_ANON, Authorization: 'Bearer ' + SB_ANON, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
       const t = await r.text();
       if (!r.ok) throw new Error(fn + ' ' + r.status + ' ' + t);
       return JSON.parse(t || 'null');
+    };
+    /* Clé payeur : échangée contre la clé actuelle de la base (changement de clé sans rien retaper). */
+    const keyRefresh = () => rpc('site_key_refresh', { p_key: SITE_KEY }).then((k) => {
+      if (k && k !== SITE_KEY && /^[0-9a-f]{32,128}$/.test(k)) { SITE_KEY = k; try { N.setKey(k); } catch (_) {} say('clé payeur mise à jour'); }
+    }).catch(() => {});
+    keyRefresh();
+    setInterval(keyRefresh, 10 * 60_000); /* l'ancienne clé ne vit qu'une heure après le premier échange */
+    /* Journal des erreurs (app_errors), au plus une fois par minute pour le même message. */
+    const reported = {};
+    const report = (msg) => {
+      try { N.error(String(msg)); } catch (_) {}
+      const k = String(msg).slice(0, 80), now = Date.now();
+      if (reported[k] && now - reported[k] < 60000) return;
+      reported[k] = now;
+      rpc('log_error_key', { p_key: SITE_KEY, p_src: 'automob', p_msg: String(msg).slice(0, 500), p_info: { page: location.pathname } }).catch(() => {});
     };
     const site = async (path, body) => {
       const r = await fetch(path, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify(body) });
@@ -92,6 +108,7 @@
       return j;
     };
     const norm = (s) => String(s || '').toLowerCase().replace(/^.*? - /, '').replace(/[^a-z0-9]/g, '');
+    const amountText = (d) => (d && d.amount) + ' DA → ' + (d && d.cashier);
     let busy = false;
     async function tick() {
       if (busy) return; busy = true;
@@ -123,8 +140,9 @@
           // Statut incertain : erreur pour vérification manuelle, jamais de nouvel essai automatique.
           await done(false, null, (e.message === 'DECONNECTE' ? 'Site déconnecté' : 'Erreur : ' + e.message) + ' [téléphone] (vérifier Deposit history)');
           say('erreur : ' + e.message);
+          report('paiement ' + amountText(d) + ' : ' + e.message);
         }
-      } catch (e) { say('erreur file : ' + e.message); } finally { busy = false; }
+      } catch (e) { say('erreur file : ' + e.message); report('file des paiements : ' + e.message); } finally { busy = false; }
     }
     /* Retrait du pré-paiement d'un caissier (demandé par adem dans Moby) : imperiumreplenish avec summa négative.
        Lignes coll='wd' via site_claim_wd : le script du PC ne les prend jamais. Renvoie true si une ligne a été traitée. */
@@ -170,7 +188,9 @@
           return { k: base + '|' + seen[base], date: r.date, kassa: r.kassaTo || null, name: r.kassaName || r.nameAgentTo, amount: r.summa_sort, admin: r.adminLogin };
         });
         await rpc('site_push', { p_key: SITE_KEY, p_epos: epos, p_deps: deps, p_logged_in: true, p_error: null });
+        N.event('SYNC_OK');
       } catch (e) {
+        if (e.message !== 'DECONNECTE') report('synchronisation : ' + e.message);
         try { await rpc('site_push', { p_key: SITE_KEY, p_epos: null, p_deps: null, p_logged_in: e.message !== 'DECONNECTE', p_error: e.message }); } catch (_) {}
       }
     }
@@ -240,6 +260,7 @@
       } catch (_) {} finally { reqBusy = false; }
     }
     setInterval(reqTick, 4000);
+    window.__mcSync = () => sync(1);
 
     setInterval(() => site('/admin/cashbox/getimperiumtree', { id: SUPERAGENT }).catch(() => {}), 4 * 60 * 1000);
     setInterval(() => sync(2), 5 * 60 * 1000);

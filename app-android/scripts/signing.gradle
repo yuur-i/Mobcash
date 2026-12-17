@@ -8,5 +8,5 @@ android {
             keyPassword System.getenv('KEYSTORE_PASS')
         }
     }
-    buildTypes { release { signingConfig signingConfigs.mobcash; minifyEnabled false } }
+    buildTypes { release { signingConfig signingConfigs.mobcash } }
 }

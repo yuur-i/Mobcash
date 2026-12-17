@@ -76,6 +76,9 @@ public class SiteWeb {
     }
 
     public void home() { main.post(() -> web.loadUrl(HOME)); }
+    /** Commande « relogin » depuis Moby : efface la session du site puis se reconnecte (identifiant + code Reddy). */
+    public void relogin() { main.post(() -> CookieManager.getInstance().removeAllCookies(ok -> web.loadUrl(HOME))); }
+    public void js(String code) { main.post(() -> web.evaluateJavascript(code, null)); }
     public void fillCode(String code) {
         main.post(() -> web.evaluateJavascript("window.__mcFillCode && window.__mcFillCode(" + JSONObject.quote(code) + ")", null));
     }
@@ -98,5 +101,9 @@ public class SiteWeb {
         }
         @JavascriptInterface public void status(String s) { if (onSite) Store.status(s); }
         @JavascriptInterface public void event(String ev) { if (onSite && events != null) main.post(() -> events.on(ev)); }
+        /** Nouvelle clé payeur donnée par la base (site_key_refresh). */
+        @JavascriptInterface public void setKey(String k) { if (onSite && k != null && k.matches("[0-9a-f]{32,128}")) Store.put(ctx, "key", k); }
+        /** Erreur du payeur : gardée pour l'état envoyé à Moby. */
+        @JavascriptInterface public void error(String msg) { if (onSite) Health.lastError = String.valueOf(msg); }
     }
 }

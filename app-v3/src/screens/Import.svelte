@@ -17,7 +17,7 @@
     const on = !auto;
     const patch: any = { autoImp: on ? 1 : 0 }; if (on) patch.autoImpDe = t0;
     msg = live.mode === 'pret' ? await ecrire('own', 'cfg', patch) : '';
-    if (!msg) { Object.assign(etat.reglages, patch); msg = on ? 'Import automatique activé : Moby rapproche les dépôts du site à chaque synchronisation d’AutoMob.' : 'Import automatique désactivé.'; }
+    if (!msg) { Object.assign(etat.reglages, patch); msg = on ? 'Import automatique activé : le serveur rapproche les dépôts du site toutes les 10 minutes, même quand Moby est fermée.' : 'Import automatique désactivé.'; }
   }
 
   // Source : AutoMob (par défaut) ou un fichier CSV.
@@ -85,7 +85,7 @@
   {#if msg}<p class="toast" role="status">{msg}</p>{/if}
 
   <section class="carte bloc">
-    <div class="tete"><span class="g"><b>Import automatique avec AutoMob</b><small class="discret">Valide les saisies qui correspondent au site et ajoute les dépôts faits sur le site sans passer par Moby, à chaque synchronisation (toutes les 5 min, quand Moby est ouverte).</small></span>
+    <div class="tete"><span class="g"><b>Import automatique</b><small class="discret">Valide les saisies qui correspondent au site et ajoute les dépôts faits sur le site sans passer par Moby. Fait par le serveur toutes les 10 minutes, même quand Moby est fermée ; un message Telegram dit ce qui a été ajouté.</small></span>
       <button class="interrupteur" role="switch" aria-checked={auto} aria-label="Import automatique" onclick={basculer}><span></span></button></div>
     <small class="discret">{dernier ? 'Dernier dépôt relié au site : ' + date(dernier) + ' ' + heure(dernier) : 'Aucun dépôt encore relié au site.'} · {lignesAutoMob().length} dépôt(s) du site sur 30 jours.</small>
   </section>
