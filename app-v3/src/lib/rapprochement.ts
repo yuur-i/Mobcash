@@ -67,9 +67,12 @@ export async function enregistrer(r: Resultat, ajouter: any[], valider: any[] = 
   return '';
 }
 
-/** Rapprochement automatique (réglage own/cfg autoImp) : appelé après chaque lecture de l'historique du site. */
+/** Rapprochement automatique (réglage own/cfg autoImp) : fait par le serveur toutes les 10 min (fonction moby-ops,
+    mêmes règles), même quand Moby est fermée. Moby ne le fait plus elle-même : deux imports en même temps
+    pourraient ajouter deux fois le même dépôt. `autoLocal` reste pour un essai manuel. */
+export async function auto(): Promise<{ v: number; a: number } | null> { return null; }
 let enCours = false;
-export async function auto(): Promise<{ v: number; a: number } | null> {
+export async function autoLocal(): Promise<{ v: number; a: number } | null> {
   if (enCours || live.mode !== 'pret' || etat.role !== 'proprietaire' || !(etat.reglages as any).autoImp) return null;
   enCours = true;
   try {

@@ -3,7 +3,7 @@
    app_site_history, et demandes à AutoMob (profit, liste des EPOS). */
 import * as C from './core';
 import { etat } from './etat.svelte';
-import { live, client, ecrire, uid, demanderSite } from './live.svelte';
+import { live, client, ecrire, uid, demanderSite, enFile, horsLigneErr } from './live.svelte';
 
 export type Statut = 'attente' | 'lent' | 'cours' | 'paye' | 'erreur' | 'local';
 export interface PaiementSite { id: string; caissier: string; agent: string | null; m: number; t: number; statut: Statut; ref?: string; err?: string; retrait?: boolean }
@@ -148,7 +148,9 @@ export async function payer(nom: string, m: number, motif = ''): Promise<string>
     const e = await ecrire('dep', jour, { o: { [id]: ligne } });
     if (e) return e;
     site.paiements = [{ id, caissier: nom, agent: mc.a.id, m, t, statut: 'attente' }, ...site.paiements];
-    const r = await sb.rpc('app_site_pay', { p_day: jour, p_dep_id: id });
+    let r: any; try { r = await sb.rpc('app_site_pay', { p_day: jour, p_dep_id: id }); } catch (e) { r = { error: e }; }
+    // Hors ligne : le paiement part tout seul au retour du réseau, juste après le dépôt (file de Moby).
+    if (r.error && horsLigneErr(r.error)) { enFile('app_site_pay', { p_day: jour, p_dep_id: id }); return ''; }
     suivre();
     if (r.error) return 'Dépôt enregistré, mais l’envoi au site a échoué. Réessayez avec « Re-payer ».';
     return ERREURS[r.data] ? 'Dépôt enregistré, pas payé : ' + ERREURS[r.data] : '';

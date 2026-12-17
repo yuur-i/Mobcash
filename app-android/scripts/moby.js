@@ -41,4 +41,11 @@ if (!xml.includes('dz.mobcash.agents.moby.NotifService')) {
     </application>`);
   fs.writeFileSync(manifest, xml);
 }
-console.log('Moby : écoute des demandes Telegram ajoutée (plugin MobyNotif)');
+// Canal direct (Realtime Supabase) : client WebSocket OkHttp.
+const gradle = path.join(root, 'android', 'app', 'build.gradle');
+let g = fs.readFileSync(gradle, 'utf8');
+if (!g.includes('com.squareup.okhttp3:okhttp')) {
+  g += "\ndependencies { implementation 'com.squareup.okhttp3:okhttp:4.12.0' }\n";
+  fs.writeFileSync(gradle, g);
+}
+console.log('Moby : écoute des demandes Telegram ajoutée (plugin MobyNotif, canal direct)');

@@ -4,7 +4,9 @@
   import { DA, heure } from '../lib/format';
   import { aller } from '../lib/route.svelte';
   import * as C from '../lib/core';
+  import { automob } from '../lib/automob.svelte';
   const k = $derived(calcul());
+  const autoKo = $derived(peutPayer() && automob.connu && (automob.muetMin > 0 || automob.deconnecte || (automob.batterie !== null && automob.batterie <= 15 && !automob.charge)));
   const proprio = $derived(etat.role === 'proprietaire');
   const t0 = new Date().setHours(0, 0, 0, 0);
   const payeJour = $derived(site.historique.filter(h => h.t >= t0).reduce((s, h) => s + h.m, 0));
@@ -61,9 +63,10 @@
   {/if}
 </div>
 
-{#if erreurs.length || bas.length || k.retards || (proprio && (k.horsLimite || k.aValider.length || !site.connecte || lents.length))}
+{#if autoKo || erreurs.length || bas.length || k.retards || (proprio && (k.horsLimite || k.aValider.length || !site.connecte || lents.length))}
   <section class="carte bloc">
     <h2>À regarder</h2>
+    {#if autoKo}<button class="alerte rouge" onclick={() => aller('automob')}>AutoMob : {automob.muetMin ? 'aucun signe depuis ' + automob.muetMin + ' min' : automob.deconnecte ? 'déconnecté du site' : 'batterie à ' + automob.batterie + ' %'} · toucher pour relancer</button>{/if}
     {#each erreurs as p (p.id)}<button class="alerte rouge" onclick={() => aller('payer')}>Paiement en erreur : {p.caissier} · {DA(p.m)}</button>{/each}
     {#if bas.length}
       <div class="alerte groupe"><span>Solde bas sur le site · {bas.length} caissier(s) — touchez pour payer</span>

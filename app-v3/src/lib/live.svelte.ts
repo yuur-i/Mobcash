@@ -10,7 +10,7 @@ const KEY = 'sb_publishable_zQQ97jHFss9D4ETqN23v-Q_NL9zkb5z'; // clé publique (
 
 export const live = $state({
   mode: 'demarrage' as 'demarrage' | 'connexion' | 'code' | 'pret' | 'demo',
-  login: '', erreur: '', charge: false, enLigne: true, attente: 0
+  login: '', erreur: '', charge: false, enLigne: true, attente: 0, perdu: 0
 });
 
 let sb: SupabaseClient | null = null;
@@ -164,14 +164,45 @@ const ecrireFile = (q: any[]) => { if (q.length) localStorage.setItem(FILE, JSON
 const horsLigne = (e: any) => !navigator.onLine || /fetch|network|load failed|timeout/i.test(String((e && (e.message || e.details)) || ''));
 function fusion(a: any, b: any): any { const o = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) ? fusion(o[k] || {}, b[k]) : b[k]; return o; }
 
-async function viderFile() {
-  let q = lireFile();
-  while (q.length) {
-    const it = q[0]; const r = await sb!.rpc('merge_doc', { p_coll: it.c, p_id: it.id, p_patch: it.d });
-    if (r.error && horsLigne(r.error)) break;
-    q.shift(); ecrireFile(q);
-  }
+/* La file garde aussi les paiements sur le site demandés hors ligne (rpc app_site_pay) : ils partent dès le retour
+   du réseau, juste après le dépôt qu'ils paient. Un paiement resté plus de 2 h en file n'est jamais envoyé (trop tard
+   pour être sûr qu'il est encore voulu) : il est signalé et reste à payer avec « Re-payer ». */
+const RPC_OK = ['app_site_pay'];
+/** Branché par lib/erreurs.ts (journal des erreurs). */
+export const crochets = { erreur: (_m: string, _i?: any) => {} };
+const VIEUX = 2 * 3600000;
+export const horsLigneErr = (e: any) => horsLigne(e);
+export function enFile(rpc: string, args: any) {
+  if (!RPC_OK.includes(rpc)) return;
+  ecrireFile([...lireFile(), { rpc, args, at: Date.now() }]);
 }
+let vidage = false;
+async function viderFile() {
+  if (vidage || !sb) return; vidage = true;
+  try {
+    let q = lireFile();
+    while (q.length) {
+      const it = q[0];
+      let r: any;
+      if (it.rpc) {
+        if (!RPC_OK.includes(it.rpc)) { q.shift(); ecrireFile(q); continue; }
+        if (Date.now() - (it.at || 0) > VIEUX) {
+          crochets.erreur('Paiement hors ligne trop ancien, non envoyé au site', { args: it.args });
+          live.perdu = (live.perdu || 0) + 1;
+          q.shift(); ecrireFile(q); continue;
+        }
+        try { r = await sb.rpc(it.rpc, it.args); } catch (e) { r = { error: e }; }
+      } else {
+        try { r = await sb.rpc('merge_doc', { p_coll: it.c, p_id: it.id, p_patch: it.d }); } catch (e) { r = { error: e }; }
+      }
+      if (r.error && horsLigne(r.error)) break;
+      if (r.error) crochets.erreur('Saisie hors ligne refusée par la base : ' + String(r.error.message || r.error.code || ''), { it });
+      q.shift(); ecrireFile(q);
+    }
+  } finally { vidage = false; }
+}
+// Tant que la file n'est pas vide : nouvel essai toutes les 5 s (en plus du retour du réseau et du rechargement).
+setInterval(() => { if (live.mode === 'pret' && lireFile().length && navigator.onLine) viderFile().then(() => { if (!lireFile().length) tirer(); }); }, 5000);
 
 /** Écrit une fusion dans un document v2. Renvoie '' si c'est enregistré (ou gardé hors ligne), sinon un message d'erreur. */
 export async function ecrire(c: string, id: string, patch: any): Promise<string> {
@@ -186,6 +217,9 @@ export async function ecrire(c: string, id: string, patch: any): Promise<string>
   prendre([{ coll: c, id, data: r.data }]); appliquer();
   return '';
 }
+// Saisies restées en file à la dernière fermeture de Moby.
+live.attente = lireFile().length;
+
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /* ---------- Demandes à AutoMob (lectures à la demande sur managment.io). ---------- */

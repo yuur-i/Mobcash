@@ -12,7 +12,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 
-/** Tourne en arrière-plan (notification discrète) et vérifie les demandes Telegram toutes les 15 s. */
+/** Tourne en arrière-plan (notification discrète) : demandes Telegram reçues tout de suite par le canal direct (Direct), vérification toutes les 15 s s'il est coupé. */
 public class NotifService extends Service {
     static final String CH = "moby_veille";
     static volatile boolean running = false;
@@ -35,21 +35,22 @@ public class NotifService extends Service {
         if (Build.VERSION.SDK_INT >= 34) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(7, n);
         running = true;
+        Direct.demarrer(this);
         h.post(tick);
     }
 
+    /** Canal direct ouvert : simple contrôle toutes les 2 min. Sinon : vérification toutes les 15 s comme avant. */
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!running) return;
-            final Context app = getApplicationContext();
-            new Thread(() -> Demandes.poll(app)).start();
-            h.postDelayed(this, 15000);
+            Direct.lire();
+            h.postDelayed(this, Direct.ouvert ? 120000 : 15000);
         }
     };
 
     @Override public int onStartCommand(Intent i, int f, int id) { return START_STICKY; }
 
-    @Override public void onDestroy() { running = false; h.removeCallbacksAndMessages(null); super.onDestroy(); }
+    @Override public void onDestroy() { running = false; Direct.arreter(); h.removeCallbacksAndMessages(null); super.onDestroy(); }
 
     @Override public IBinder onBind(Intent i) { return null; }
 }

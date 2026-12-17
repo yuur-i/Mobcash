@@ -13,7 +13,7 @@ export async function demarrerNotif(sb: SupabaseClient) {
 export async function arreterNotif() {
   try { await plugin()?.stop(); } catch (e) { /* rien à arrêter */ }
 }
-export async function etatNotif(): Promise<{ running?: boolean; hasKey?: boolean; lastOk?: number | string; lastError?: string } | null> {
+export async function etatNotif(): Promise<{ running?: boolean; hasKey?: boolean; lastOk?: number | string; lastError?: string; direct?: boolean } | null> {
   const p = plugin(); if (!p) return null;
   try { return await p.status(); } catch (e) { return null; }
 }

@@ -20,10 +20,12 @@ public class MobyNotifPlugin extends Plugin {
     public void start(PluginCall call) {
         String key = call.getString("key", "");
         if (key == null || key.isEmpty()) { call.reject("clé manquante"); return; }
-        Demandes.prefs(getContext()).edit().putString("key", key).apply();
         if (Build.VERSION.SDK_INT >= 33 && getActivity() != null
             && getContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
             getActivity().requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 4242);
+        String avant = Demandes.key(getContext());
+        Demandes.prefs(getContext()).edit().putString("key", key).apply();
+        if (!key.equals(avant)) { Direct.arreter(); Direct.demarrer(getContext()); } // nouvelle clé = nouveau canal
         try { NotifService.start(getContext()); } catch (Exception e) { call.reject("service : " + e.getMessage()); return; }
         call.resolve(status());
     }
@@ -44,6 +46,7 @@ public class MobyNotifPlugin extends Plugin {
         o.put("hasKey", !Demandes.key(getContext()).isEmpty());
         o.put("lastOk", Demandes.lastOk);
         o.put("lastError", Demandes.lastError);
+        o.put("direct", Direct.ouvert);
         return o;
     }
 }

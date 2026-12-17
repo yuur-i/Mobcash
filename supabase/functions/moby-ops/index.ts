@@ -1,0 +1,213 @@
+// moby-ops : tâches serveur de Moby, appelées par pg_cron (en-tête x-cron-key = tg_settings.cron_key).
+//   ?cron=import  toutes les 10 min : rapprochement des dépôts du site (site_deposits) avec Moby, même règles que
+//                 l'écran Import (lib/rapprochement.ts) : valide les saisies qui correspondent, ajoute les dépôts manquants.
+//                 Actif seulement si le réglage « import automatique » (own/cfg autoImp) est allumé.
+//   ?cron=health  toutes les 5 min : AutoMob muet, batterie faible, paiements en attente -> message privé à adem.
+//   ?cron=errors  chaque soir : résumé des erreurs de Moby et d'AutoMob du jour (s'il y en a).
+//   &dry=1        calcule sans rien écrire ni envoyer.
+// Déploiement : connecteur Supabase (deploy_edge_function, verify_jwt false : la fonction vérifie la clé elle-même).
+import { createClient } from "npm:@supabase/supabase-js@2";
+// Règles de calcul de l'app (v2/js/core.js), figées sur un commit précis (même version que le bot).
+import "https://raw.githubusercontent.com/yuur-i/Mobcash/c39b3e1613052703e14e9341f8f64f8f9e6f7763/v2/js/core.js";
+
+// deno-lint-ignore no-explicit-any
+const C: any = (globalThis as any).Core;
+const TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const H12 = 12 * 3600_000, DAY = 86400_000;
+// Jour Moby en heure d'Alger (UTC+1, sans heure d'été).
+const dayKey = (t: number) => new Date(t + 3600_000).toISOString().slice(0, 10);
+const hourDz = () => new Date(Date.now() + 3600_000).getUTCHours();
+const fmt = (n: number) => Math.round(n).toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, " ") + " DA";
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+async function tg(method: string, body: unknown) {
+  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  return r.json();
+}
+async function ownerIds(): Promise<number[]> {
+  const { data } = await sb.from("tg_confirmers").select("tg_user_id").eq("label", "Yury (adem)");
+  return (data || []).map((o: any) => Number(o.tg_user_id)).filter(Boolean);
+}
+async function toOwner(text: string, dry: boolean) {
+  if (dry || !TOKEN) return;
+  for (const id of await ownerIds()) await tg("sendMessage", { chat_id: id, text });
+}
+async function setting(key: string) {
+  const { data } = await sb.from("tg_settings").select("value").eq("key", key).maybeSingle();
+  return data?.value ?? null;
+}
+async function logError(src: string, msg: string, info?: unknown) {
+  try { await sb.rpc("_log_error", { p_src: src, p_msg: msg, p_info: info ?? null, p_uid: null }); } catch (_) { /* journal indisponible */ }
+}
+
+// ---------- Import automatique ----------
+const norm = (s: string) => String(s || "").replace(/^.*? - /, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+async function docs(colls: string[]) {
+  const { data, error } = await sb.from("docs").select("coll, id, data").in("coll", colls);
+  if (error) throw error;
+  const out: Record<string, Record<string, any>> = {};
+  for (const d of data || []) (out[d.coll] = out[d.coll] || {})[d.id] = d.data;
+  return out;
+}
+
+// Même correspondance que Moby (site.svelte.ts relier) : liaisons tg_site_map, noms de caissiers, puis lignes hintsTxt.
+function relier(nom: string, epos: any[], carte: any[], agents: any[], hints: Record<string, [string, string]>) {
+  const e = epos.find((x) => x.n === nom);
+  const noms = new Set([norm(nom)]);
+  if (e) carte.forEach((m) => { if (+m.id === +e.id) noms.add(norm(m.cashier)); });
+  const ailleurs = new Set(carte.filter((m) => !e || +m.id !== +e.id).map((m) => norm(m.cashier)));
+  for (const a of agents) {
+    if (a.del) continue;
+    const c = (a.cash || []).find((n: string) => noms.has(norm(n)) &&
+      !(ailleurs.has(norm(n)) && !carte.some((m) => e && +m.id === +e.id && norm(m.cashier) === norm(n))));
+    if (c) return { a: a.id, c };
+  }
+  const h = hints[C.eposKey(nom)];
+  if (h) { const a = agents.find((x) => !x.del && C.eposKey(x.n) === C.eposKey(h[0])); if (a && h[1]) return { a: a.id, c: h[1] }; }
+  return null;
+}
+
+export async function autoImport(dry: boolean) {
+  const D = await docs(["agents", "dep", "own"]);
+  const cfg = D.own?.cfg || {};
+  if (!cfg.autoImp) return { skipped: "import automatique éteint (Moby > Plus > Import)" };
+  const ag = D.agents || {};
+  const agents = Object.keys(ag).map((id) => ({ ...ag[id], id }));
+  const supprime = (id: string) => !!(ag[id] && ag[id].del);
+  const depots = C.flat(D.dep || {}).filter((d: any) => !supprime(d.a));
+
+  const lastLinked = depots.reduce((m: number, d: any) => (d.mg && d.t > m ? d.t : m), 0);
+  const today0 = Date.parse(dayKey(Date.now()) + "T00:00:00+01:00");
+  const de = Math.max(lastLinked + 1, Number(cfg.autoImpDe) || 0, today0 - 2 * DAY);
+
+  const { data: rows, error } = await sb.from("site_deposits").select("k, at_local, cashdesk_id, epos_name, amount")
+    .gte("day", dayKey(de - DAY)).gt("amount", 0).order("at_local").limit(5000);
+  if (error) throw error;
+  const lignes = (rows || []).map((h: any) => {
+    const at = String(h.at_local), key = C.eposKey(h.epos_name), m = Math.round(Number(h.amount));
+    return { t: Date.parse(at.replace(" ", "T").slice(0, 19) + "+01:00"), epos: C.eposName(h.epos_name), key, m,
+      mg: "m" + at.replace(/\D/g, "").slice(0, 14) + key.slice(0, 14) + m };
+  }).sort((a: any, b: any) => a.t - b.t);
+
+  const { data: ep } = await sb.from("site_epos").select("cashdesk_id, name, is_master");
+  const epos = (ep || []).filter((e: any) => !e.is_master).map((e: any) => ({ n: e.name, id: Number(e.cashdesk_id) }));
+  const { data: sm } = await sb.from("tg_site_map").select("cashier, cashdesk_id");
+  const carte = (sm || []).map((m: any) => ({ cashier: m.cashier, id: Number(m.cashdesk_id) }));
+  const hints: Record<string, [string, string]> = {};
+  String(cfg.hintsTxt || "").split(/\r?\n/).forEach((l) => {
+    const i = l.indexOf("="); if (i < 0) return;
+    const k = C.eposKey(l.slice(0, i)), r = l.slice(i + 1).split("/"), a = (r[0] || "").trim(), c = (r.slice(1).join("/") || "").trim();
+    if (k && a) hints[k] = [a, c];
+  });
+
+  // Carte compte du site -> agent/caissier (lib/rapprochement.ts carte()).
+  const map: Record<string, { a: string; c: string } | null> = {};
+  for (const a of agents) for (const k in (a.ep || {})) map[k] = { a: a.id, c: a.ep[k] || "" };
+  const ign = cfg.ign || {};
+  for (const l of lignes) {
+    if (l.key in map) continue;
+    if (ign[l.key]) { map[l.key] = null; continue; }
+    const e = epos.find((x: any) => C.eposKey(x.n) === l.key);
+    map[l.key] = relier(e ? e.n : l.epos, epos, carte, agents, hints);
+  }
+
+  const r = C.reconcile(lignes, depots, map, de);
+  // Manquant avec une saisie proche (même agent, même montant, < 12 h, autre caissier) : jamais ajouté tout seul.
+  const pris = new Set(r.match.map((x: any) => x.dep.id));
+  const miss: any[] = [], douteux: any[] = [];
+  for (const x of r.miss) {
+    const proche = depots.find((d: any) => !d.x && !d.mg && !pris.has(d.id) && d.a === x.a && d.m === x.row.m && Math.abs(d.t - x.row.t) < H12);
+    if (proche) { pris.add(proche.id); douteux.push(x); } else miss.push(x);
+  }
+  if (!r.match.length && !miss.length) return { checked: r.n, valides: 0, ajoutes: 0, douteux: douteux.length, ignores: r.ign };
+
+  const dep: Record<string, any> = {}, ver: Record<string, any> = {};
+  for (const x of r.match) {
+    (dep[x.dep.day] = dep[x.dep.day] || {})[x.dep.id] = { mg: x.row.mg };
+    (ver[x.dep.day] = ver[x.dep.day] || {})[x.dep.id] = 1;
+  }
+  for (const x of miss) {
+    const j = dayKey(x.row.t);
+    (dep[j] = dep[j] || {})[uid()] = { a: x.a, c: x.c, m: x.row.m, t: x.row.t, by: "o", mg: x.row.mg, n: "Site management (auto)" };
+  }
+  if (!dry) {
+    for (const j in dep) { const { error: e } = await sb.rpc("srv_merge", { p_coll: "dep", p_doc: j, p_o: dep[j] }); if (e) throw e; }
+    for (const j in ver) { const { error: e } = await sb.rpc("srv_merge", { p_coll: "ver", p_doc: j, p_o: ver[j] }); if (e) throw e; }
+    if (miss.length) {
+      const agN = (id: string) => ag[id]?.n || "?";
+      await toOwner(`📥 Import automatique du site : ${miss.length} dépôt(s) ajouté(s)` + (r.match.length ? `, ${r.match.length} saisie(s) validée(s)` : "") + "\n" +
+        miss.slice(0, 10).map((x) => `• ${fmt(x.row.m)} – ${x.c || "?"} (${agN(x.a)})`).join("\n") + (miss.length > 10 ? `\n… et ${miss.length - 10} autre(s)` : ""), dry);
+    }
+  }
+  return { checked: r.n, valides: r.match.length, ajoutes: miss.length, douteux: douteux.length, ignores: r.ign };
+}
+
+// ---------- Santé d'AutoMob ----------
+export async function health(dry: boolean) {
+  const out: string[] = [];
+  const h = hourDz(), day = h >= 8 && h < 23;
+  const { data: rows } = await sb.from("automob_health").select("*").gt("beat_at", new Date(Date.now() - 30 * DAY).toISOString());
+  for (const r of rows || []) {
+    const age = Math.round((Date.now() - Date.parse(r.beat_at)) / 60000);
+    const info = r.info || {};
+    const problems: string[] = [];
+    if (age >= 10) problems.push(`aucun signe depuis ${age} min (téléphone éteint, sans réseau ou AutoMob arrêté)`);
+    else {
+      if (info.logged_in === false) problems.push("déconnecté du site (code Reddy attendu ?)");
+      if (typeof info.battery === "number" && info.battery <= 15 && !info.charging) problems.push(`batterie à ${info.battery} %`);
+    }
+    const was = !!r.alerted_at;
+    if (problems.length && !was && day) {
+      out.push(`📵 AutoMob (${r.device}) : ${problems.join(" ; ")}. Les paiements sur le site sont en pause.\nDans Moby : Plus > AutoMob > Relancer.`);
+      if (!dry) await sb.from("automob_health").update({ alerted_at: new Date().toISOString() }).eq("device", r.device);
+    } else if (!problems.length && was) {
+      out.push(`✅ AutoMob (${r.device}) de nouveau actif.`);
+      if (!dry) await sb.from("automob_health").update({ alerted_at: null }).eq("device", r.device);
+    }
+  }
+  // Paiements validés qui attendent l'exécutant depuis plus de 5 min (une seule alerte par ligne).
+  const { data: stuck } = await sb.from("tg_deposit_lines").select("chat_id, message_id, line, cashier, amount, created_at")
+    .eq("site_status", "pending").is("cancelled_at", null).lt("created_at", new Date(Date.now() - 5 * 60_000).toISOString())
+    .gt("created_at", new Date(Date.now() - DAY).toISOString()).limit(20);
+  const fresh: any[] = [];
+  for (const s of stuck || []) {
+    const { error } = dry ? { error: null } : await sb.from("tg_flags").insert({ kind: "stuck", chat_id: s.chat_id, message_id: s.message_id * 100 + (s.line || 0) });
+    if (!error) fresh.push(s);
+  }
+  if (fresh.length && day) out.push(`⏳ ${fresh.length} paiement(s) validé(s) en attente sur le site depuis plus de 5 min :\n` +
+    fresh.map((s) => `• ${fmt(Number(s.amount))} – ${s.cashier || "?"}`).join("\n") + "\nAutoMob est-il allumé et connecté ?");
+  for (const t of out) await toOwner(t, dry);
+  return out;
+}
+
+// ---------- Résumé des erreurs ----------
+export async function errorDigest(dry: boolean) {
+  const { data } = await sb.from("app_errors").select("src, msg, n, last_at").eq("day", dayKey(Date.now())).order("n", { ascending: false }).limit(15);
+  if (!data || !data.length) return [];
+  const total = data.reduce((s: number, e: any) => s + e.n, 0);
+  const text = `🧯 Erreurs du jour (Moby, AutoMob, bot) : ${total}\n` +
+    data.map((e: any) => `• [${e.src}] ${String(e.msg).slice(0, 120)}${e.n > 1 ? ` (×${e.n})` : ""}`).join("\n") +
+    "\nDétail : Moby > Plus > Journal des erreurs.";
+  await toOwner(text, dry);
+  return [text];
+}
+
+Deno.serve(async (req) => {
+  const url = new URL(req.url);
+  const cron = url.searchParams.get("cron");
+  const key = await setting("cron_key");
+  if (!cron || !key || req.headers.get("x-cron-key") !== key) return new Response("forbidden", { status: 403 });
+  const dry = url.searchParams.get("dry") === "1";
+  try {
+    const out = cron === "import" ? await autoImport(dry) : cron === "health" ? await health(dry) : cron === "errors" ? await errorDigest(dry) : null;
+    return Response.json({ ok: out !== null, out });
+  } catch (e) {
+    console.error(e);
+    await logError("moby-ops", `${cron} : ${String((e as Error)?.message || e)}`);
+    return Response.json({ ok: false, error: String(e) }, { status: 500 });
+  }
+});
