@@ -209,7 +209,7 @@ main.quiet .view,main.quiet .stag>*,main.quiet .bars i{animation:none!important}
    Données : 1 appel rpc trdx_app (tout), rafraîchi léger (2 jours) toutes les 30 s.
    Lecture seule sur TRDX. Écritures : remises, téléphones, réglages, prix des dépôts USDT.
    ===================================================================== */
-const VERSION = '2.9.5';
+const VERSION = '2.10.0';
 const SB_URL = 'https://cwghajmsadjtibdqjxmr.supabase.co';
 const SB_KEY = 'sb_publishable_A43gJS9XLESpkt2er91z1Q_Xmgnmk5e';
 const TZ = 'Africa/Algiers';
@@ -304,8 +304,8 @@ applyTheme();
 const OPK = ['id', 'operation_id', 'payment_type', 'status', 'account_id', 'customer_name', 'initial_dzd', 'real_dzd', 'usdt', 'rate', 'bonus_usdt', 'created_at', 'completed_at'];
 const opObj = (a) => Object.fromEntries(OPK.map((k, i) => [k, a[i]]));
 // Opérations côté Salim : DA seulement [id, type, statut, compte, client, montant, créée, terminée]
-const SOPK = ['id', 'payment_type', 'status', 'account_id', 'customer_name', 'real_dzd', 'created_at', 'completed_at'];
-const sopObj = (a) => { const o = Object.fromEntries(SOPK.map((k, i) => [k, a[i]])); o.operation_id = o.id; o.initial_dzd = o.real_dzd; return o; };
+const SOPK = ['id', 'payment_type', 'status', 'account_id', 'customer_name', 'real_dzd', 'created_at', 'completed_at', 'operation_id'];
+const sopObj = (a) => { const o = Object.fromEntries(SOPK.map((k, i) => [k, a[i]])); o.operation_id = o.operation_id || o.id; o.initial_dzd = o.real_dzd; return o; };
 async function fetchRole() {
   const { data, error } = await sb.rpc('trdx_role');
   if (error) throw error;
@@ -411,6 +411,7 @@ function watchList0() {
     if (pc >= 80) out.push({ k: pc >= 100 ? 'bad' : 'w', ic: '🏦', t: `${m.holder} : ${Math.round(pc)} % de la limite`, s: pc >= 100 ? 'Utilise un autre compte' : 'Bientôt plein : prévois un autre compte', act: 'mv:' + m.account_id });
   });
   const todo = aVirer();
+  { const R = retraitsAFaire(); if (R.length) out.push({ k: 'w', ic: '🏧', t: `${R.length} retrait${R.length > 1 ? 's' : ''} client à payer · ${da(R.reduce((x, o) => x + amtOf(o), 0))}`, s: 'Payer puis confirmer sur TRDX', act: isOwner() ? 'retraits' : 'tab:vir' }); }
   if (todo.length) out.push({ k: 'i', ic: '💸', t: `${todo.length} virement${todo.length > 1 ? 's' : ''} à faire · ${da(todo.reduce((x, v) => x + resteOf(v), 0))}`, s: isOwner() ? 'En attente de Salim' : 'Ouvrir les RIP', act: isOwner() ? 'vers' : 'tab:vir' });
   return out;
 }
@@ -446,6 +447,17 @@ function attSheet(id) {
   });
 }
 // versements à faire = postés dans le groupe, pas annulés, virement pas encore fait
+const FINI = ['success', 'failed', 'cancel'];
+const retraitsAFaire = () => S.d.ops.filter(o => OUT.includes(o.payment_type) && !FINI.includes(o.status));
+function retCard(o) {
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div style="min-width:0"><div class="mid num">${da(amtOf(o))}</div>
+    <div class="mut">${esc(o.customer_name || 'Client')} · ${accLabel(o.account_id)} · ${hm(o.created_at)}</div></div><span class="badge ${stBadge(o.status)}">${stLabel(o.status)}</span></div>
+    <div class="btns"><button class="btn s sm" data-copy="${Math.round(amtOf(o))}">Copier le montant</button><button class="btn sm" data-ext="${trdxOpUrl(o)}">Ouvrir sur TRDX ↗</button></div></div>`;
+}
+function retraitsSheet() {
+  const L = retraitsAFaire();
+  sheet(`<h3>Retraits clients</h3><div class="mut">Le client attend son argent : paie-le depuis le compte BaridiMob, puis confirme sur TRDX.</div>`, `<div style="margin-top:6px"></div>${L.length ? L.map(retCard).join('') : `<div class="card">${empty('✅', 'Aucun retrait en attente')}</div>`}`);
+}
 const aVirer = () => S.d.versements.filter(v => (v.status === 'attente' || v.status === 'ok') && !v.fait_at && !v.vu_at);
 const resteAVirer = () => aVirer().reduce((x, v) => x + resteOf(v), 0);
 // clé d'une alerte : elle revient toute seule si son texte change (nouveau montant, nouvelle heure…)
@@ -491,7 +503,7 @@ function render() {
   const idx = TABS().findIndex(t => t[0] === S.tab), pidx = TABS().findIndex(t => t[0] === S.prevTab);
   const dir = S.prevTab == null || pidx === idx ? '' : pidx < idx ? 'r' : 'l';
   S.prevTab = S.tab;
-  S.w = null; const nbWatch = watchList().filter(w => w.k === 'bad').length, nbVir = aVirer().length;
+  S.w = null; const nbWatch = watchList().filter(w => w.k === 'bad').length, nbVir = aVirer().length + retraitsAFaire().length;
   const V = { home: homeView, hold: holdView, ops: opsView, gain: gainView, plus: plusView, vir: virView, cpt: cptView };
   const view = !S.ready || !S.role ? skeleton() : (V[S.tab] || V[TABS()[0][0]])();
   const scrollY = window.scrollY;
@@ -671,7 +683,7 @@ function opSheet(id) {
   const kv = (l, v) => `<div class="kv"><span>${l}</span><span>${v}</span></div>`;
   sheet(`<h3>${esc(o.customer_name || 'Client')}</h3><div class="mut">${IN.includes(o.payment_type) ? 'Dépôt' : 'Retrait'} · <span class="badge ${stBadge(o.status)}">${stLabel(o.status)}</span></div>`, `
     <div class="card hero" style="margin-top:6px"><div class="lbl">Montant reçu</div><div class="big num">${da(o.real_dzd ?? o.initial_dzd)}</div>${isOwner() ? `<div class="mut num">${us(o.usdt)} au taux ${fmt(o.rate, 2)}</div>` : ''}</div>
-    <div class="card">${isOwner() ? kv('Montant demandé', `<span class="num">${da(o.initial_dzd)}</span>`) + kv('Bonus', `<span class="num okc">+${us(o.bonus_usdt)}</span>`) + (() => { const b = opBenef(o); return b ? kv('USDT retiré du solde', `<span class="num">${us(b.ret)}</span>`) + kv("Prix d'achat (recharge)", `<span class="num">${fmt(b.p, 2)}</span>`) + kv('<b>Bénéfice</b>', `<span class="num ${bcls(b.bu)}">${usg(b.bu)} · ${sgn(Math.round(b.bd))}</span>`) : ''; })() : ''}<div class="kv tap" data-act="acc:${o.account_id}"><span>Compte</span><span>${accLabel(o.account_id)} ›</span></div>
+    <div class="card">${isOwner() ? kv('Montant demandé', `<span class="num">${da(o.initial_dzd)}</span>`) + kv('Bonus', `<span class="num okc">+${us(o.bonus_usdt)}</span>`) + (() => { const b = opBenef(o); return b ? kv(b.out ? 'USDT crédité (avec bonus)' : 'USDT retiré du solde', `<span class="num">${us(b.out ? b.cr : b.ret)}</span>`) + kv("Prix d'achat (recharge)", `<span class="num">${fmt(b.p, 2)}</span>`) + kv('<b>Bénéfice</b>', `<span class="num ${bcls(b.bu)}">${usg(b.bu)} · ${sgn(Math.round(b.bd))}</span>`) : ''; })() : ''}<div class="kv tap" data-act="acc:${o.account_id}"><span>Compte</span><span>${accLabel(o.account_id)} ›</span></div>
       ${kv('Créée', dd(o.created_at) + ' ' + hm(o.created_at))}${o.completed_at ? kv('Terminée', dd(o.completed_at) + ' ' + hm(o.completed_at)) : ''}${kv('N° opération', isOwner() ? `<a class="lk" data-ext="${trdxOpUrl(o)}" style="font-size:12px">${esc(o.operation_id)}</a>` : `<span style="font-size:12px">${esc(o.operation_id)}</span>`)}</div>
     ${isOwner() ? `<button class="btn s" style="margin-top:10px" data-ext="${trdxOpUrl(o)}">Voir sur TRDX ↗</button>` : ''}`);
 }
@@ -689,12 +701,15 @@ const usg = (n) => (Number(n) > 0 ? '+' : '') + us(n);
 const bcls = (n) => Number(n || 0) >= 0 ? 'okc' : 'badc';
 function prixAt(t) { const ls = S.d.depots || []; for (const l of ls) if (l.at <= t && l.prix != null) return Number(l.prix); return null; }
 function opBenef(o) {
-  if (o.status !== 'success' || !IN.includes(o.payment_type) || !(Number(o.usdt) > 0)) return null;
+  const out = OUT.includes(o.payment_type);
+  if (o.status !== 'success' || !(IN.includes(o.payment_type) || out) || !(Number(o.usdt) > 0)) return null;
   const t = o.completed_at || o.created_at, dep = (S.d.reglages || {}).benefice_depuis;
   if (dep && t < dep) return null;
   const p = prixAt(t); if (!p) return null;
-  const d = amtOf(o), b = Number(o.bonus_usdt || 0), ret = Number(o.usdt) - b;
-  return { p, d, b, u: Number(o.usdt), ret, bu: d / p - ret, bd: d - ret * p };
+  const d = amtOf(o), b = Number(o.bonus_usdt || 0);
+  if (out) { const cr = Number(o.usdt) + b; return { out, p, d, b, u: Number(o.usdt), ret: -cr, cr, bu: cr - d / p, bd: cr * p - d }; }
+  const ret = Number(o.usdt) - b;
+  return { out, p, d, b, u: Number(o.usdt), ret, bu: d / p - ret, bd: d - ret * p };
 }
 const benefSum = (rows) => rows.reduce((a, r) => ({ bu: a.bu + Number(r.benef_usdt || 0), bd: a.bd + Number(r.benef_dzd || 0), d: a.d + Number(r.dzd || 0), u: a.u + Number(r.usdt || 0), ret: a.ret + Number(r.usdt_retire || 0), bo: a.bo + Number(r.bonus_usdt || 0), n: a.n + Number(r.nb || 0) }), { bu: 0, bd: 0, d: 0, u: 0, ret: 0, bo: 0, n: 0 });
 function gainView() {
@@ -715,7 +730,7 @@ function gainView() {
     ${(() => { const L = (S.d.depots || []).map(lotSplit).filter(Boolean), tx = L.reduce((a, x) => a + x.tauxD, 0), bo = L.reduce((a, x) => a + x.bonusD, 0); return L.length ? `<div class="kv"><span>dont taux de change (recharges)</span><span class="num ${bcls(tx)}">${sgn(Math.round(tx))}</span></div><div class="kv"><span>dont bonus TRDX</span><span class="num okc">${sgn(Math.round(bo))}</span></div>` : ''; })()}
     <div class="mut" style="margin-top:6px">Prix d'achat = ton prix Bybit (${fmt((S.d.reglages || {}).prix_achat_defaut || 0, 2)}), modifiable par recharge. Taux TRDX en direct : ${fmt(S.d.state?.rate, 2)}.</div></div></template>
   ${sec('Dernières transactions', `<a href="#" data-nav="per=today&st=success&type=in">Tout voir ›</a>`)}
-  <div class="card list">${last.length ? last.map(o => { const b = opBenef(o); return `<div class="row tap" data-op="${esc(o.id)}"><div class="av in">↓</div><div class="m"><div class="t">${da(b.d)} <span class="mut">· ${esc(o.customer_name || 'Client')}</span></div><div class="s">${accLabel(o.account_id)} · ${hm(o.completed_at || o.created_at)}</div></div><div class="e"><div class="amt num ${bcls(b.bu)}">${usg(b.bu)}</div></div></div>`; }).join('') : empty('📈', 'Aucune transaction réussie depuis le départ')}</div>
+  <div class="card list">${last.length ? last.map(o => { const b = opBenef(o); return `<div class="row tap" data-op="${esc(o.id)}"><div class="av ${b.out ? 'out' : 'in'}">${b.out ? '↑' : '↓'}</div><div class="m"><div class="t">${da(b.d)} <span class="mut">· ${b.out ? 'retrait · ' : ''}${esc(o.customer_name || 'Client')}</span></div><div class="s">${accLabel(o.account_id)} · ${hm(o.completed_at || o.created_at)}</div></div><div class="e"><div class="amt num ${bcls(b.bu)}">${usg(b.bu)}</div></div></div>`; }).join('') : empty('📈', 'Aucune transaction réussie depuis le départ')}</div>
   ${sec('Par recharge TRDX (dépôt USDT)')}
   ${S.d.depots.length ? S.d.depots.map(lotMini).join('') : `<div class="card">${empty('💰', 'Aucun dépôt USDT détecté. Installe le script v1.1 dans Chrome.')}</div>`}
   ${sec('Par jour')}
@@ -729,7 +744,7 @@ function lotSplit(d) {
   const tauxD = Number(d.dzd) - u * p, bonusD = Number(d.bonus_usdt || 0) * p;
   return { vente: Number(d.dzd) / u, tauxD, tauxU: tauxD / p, bonusD };
 }
-const benRow = (o) => { const b = opBenef(o); if (!b) return opRow(o); return `<div class="row tap" data-op="${esc(o.id)}"><div class="av in">↓</div><div class="m"><div class="t">${da(b.d)} <span class="mut">· ${esc(o.customer_name || 'Client')}</span></div><div class="s num">${us(b.ret)} retirés · bonus ${us(b.b)} · ${hm(o.completed_at || o.created_at)}</div></div><div class="e"><div class="amt num ${bcls(b.bu)}">${usg(b.bu)}</div><div class="s num ${bcls(b.bd)}">${sgn(Math.round(b.bd))}</div></div></div>`; };
+const benRow = (o) => { const b = opBenef(o); if (!b) return opRow(o); return `<div class="row tap" data-op="${esc(o.id)}"><div class="av ${b.out ? 'out' : 'in'}">${b.out ? '↑' : '↓'}</div><div class="m"><div class="t">${da(b.d)} <span class="mut">· ${b.out ? 'retrait · ' : ''}${esc(o.customer_name || 'Client')}</span></div><div class="s num">${b.out ? us(b.cr) + ' crédités' : us(b.ret) + ' retirés'} · bonus ${us(b.b)} · ${hm(o.completed_at || o.created_at)}</div></div><div class="e"><div class="amt num ${bcls(b.bu)}">${usg(b.bu)}</div><div class="s num ${bcls(b.bd)}">${sgn(Math.round(b.bd))}</div></div></div>`; };
 function lotMini(d) {
   const pc = Math.min(100, Number(d.usdt_retire || 0) * 100 / Math.max(1, Number(d.usdt)));
   return `<div class="card tap" data-act="lot:${esc(d.operation_id)}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
@@ -887,12 +902,13 @@ function vCard(v) {
 }
 function virView() {
   const todo = aVirer(), faits = S.d.versements.filter(v => v.fait_at && !v.vu_at && v.status !== 'annule'), vus = S.d.versements.filter(v => v.vu_at).slice(0, 8);
-  const w = watchList().filter(x => x.ic !== '💸');
+  const w = watchList().filter(x => x.ic !== '💸' && x.ic !== '🏧'), R = retraitsAFaire();
   return `<div class="stag">
   <div class="card hero"><div class="lbl">À virer maintenant</div><div class="big num accc">${da(todo.reduce((x, v) => x + resteOf(v), 0))}</div>
     <div class="mut">${todo.length ? `${todo.length} versement(s) posté(s) par adem dans « Trdx virsement »` : 'Rien à faire pour le moment'}</div></div>
   ${alertsBlock(w)}
   ${todo.length ? todo.map(vCard).join('') : `<div class="card">${empty('✅', 'Aucun virement en attente')}</div>`}
+  ${R.length ? `${sec(`Retraits clients TRDX (${R.length})`)}${R.map(retCard).join('')}<div class="card"><div class="mut">Paie le client depuis le compte indiqué, puis ouvre l'opération sur TRDX pour la confirmer.</div></div>` : ''}
   <div class="card"><div class="mut">Comment faire : copie le RIP ici, appuie sur ▶ Lancer du compte, fais le virement sur BaridiMob, puis « Virement fait ». La baisse du solde le confirme toute seule.</div></div>
   ${faits.length ? `${sec(`Faits, pas encore vus sur Baridi (${faits.length})`)}<div class="card list">${faits.map(vRow).join('')}</div>` : ''}
   ${vus.length ? `${sec('Terminés')}<div class="card list">${vus.map(vRow).join('')}</div>` : ''}
@@ -1176,7 +1192,7 @@ function detteSheet() {
 // actions ouvertes par data-act (cartes, chiffres, alertes, lignes)
 function act(a) {
   const [k, v] = [a.split(':')[0], a.slice(a.indexOf(':') + 1)];
-  const M = { tsync: tsyncSheet, mouv: mouvSheet, solde: soldeSheet, vers: versListSheet, phones: phonesSheet, comptes: comptesSheet, salim: salimSheet, alertes: alertesSheet, reg: regSheet, theme: themeSheet, mesreg: mesRegSheet, dette: detteSheet };
+  const M = { retraits: retraitsSheet, tsync: tsyncSheet, mouv: mouvSheet, solde: soldeSheet, vers: versListSheet, phones: phonesSheet, comptes: comptesSheet, salim: salimSheet, alertes: alertesSheet, reg: regSheet, theme: themeSheet, mesreg: mesRegSheet, dette: detteSheet };
   if (M[k]) return M[k]();
   if (k === 'phone') return phoneSheet(v);
   if (k === 'acc') return accSheet(Number(v));
