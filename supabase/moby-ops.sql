@@ -64,6 +64,11 @@ begin
   insert into automob_health as h (device, info, beat_at)
   values (left(coalesce(p_device, 'automob'), 60), coalesce(p_info, '{}'::jsonb) || jsonb_build_object('old_key', old), now())
   on conflict (device) do update set info = excluded.info, beat_at = now();
+  -- Un AutoMob qui bat déjà avec la nouvelle clé (réinstallé) : l'ancienne clé ne vit plus qu'une heure.
+  if not old then
+    update tg_settings set value = (now() + interval '1 hour')::text
+     where key = 'site_key_old_until' and value::timestamptz > now() + interval '1 hour';
+  end if;
   update automob_health set cmd_done_at = now()
    where device = left(coalesce(p_device, 'automob'), 60) and cmd is not null and cmd_done_at is null
          and cmd_at > now() - interval '10 minutes'
