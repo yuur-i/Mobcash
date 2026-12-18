@@ -308,7 +308,19 @@ export async function commission(dry: boolean, mois?: string) {
     const { data: deja } = await sb.from("tg_flags").select("kind").eq("kind", envoi ? "commission" : "commission_apercu").eq("chat_id", 0).eq("message_id", flag).maybeSingle();
     if (deja) return { skipped: envoi ? "déjà envoyé" : "aperçu déjà envoyé à adem", mois: m };
   }
-  const res: any = await lireSite("read", { path: "/en/admin/report/reportbyprofit", body: { date_from: ddmmyyyy(m + "-01"), date_to: ddmmyyyy(fin), fin_group: [173147], kassa: [], showTotal: false } });
+  // Rapport du mois : lecture récente déjà faite par Moby (< 12 h), sinon AutoMob ; si AutoMob ne répond pas,
+  // dernière lecture faite après la fin du mois (le mois est clos, les chiffres ne bougent plus).
+  const params = { path: "/en/admin/report/reportbyprofit", body: { date_from: ddmmyyyy(m + "-01"), date_to: ddmmyyyy(fin), fin_group: [173147], kassa: [], showTotal: false } };
+  const dejaLu = async (depuis: number) => {
+    const { data } = await sb.from("site_requests").select("result").eq("status", "done").eq("params->>path", params.path)
+      .eq("params->body->>date_from", params.body.date_from).eq("params->body->>date_to", params.body.date_to)
+      .gt("created_at", new Date(depuis).toISOString()).order("created_at", { ascending: false }).limit(1);
+    return data && data[0] ? data[0].result : null;
+  };
+  const apresMois = Date.parse(fin + "T23:59:59+01:00") + 3600_000;
+  let res: any = await dejaLu(Math.max(apresMois, Date.now() - H12));
+  if (!res) res = await lireSite("read", params);
+  if (!res) res = await dejaLu(apresMois);
   if (!res) return { skipped: "AutoMob n'a pas répondu, nouvel essai au prochain passage", mois: m };
   const rows = Array.isArray(res?.data) ? res.data : [];
 
