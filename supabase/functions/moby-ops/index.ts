@@ -8,6 +8,10 @@
 //   ?cron=profit  chaque matin : profit de la veille par agent (Profit report du site lu par AutoMob, même calcul que
 //                 Moby > Rapports : commission créditée, ma part = commission × taux du caissier, 20 % par défaut).
 //                 Une seule fois par jour (tg_flags kind « profit ») ; relancé plus tard si AutoMob n'a pas répondu.
+//   ?cron=commission  le 3 de chaque mois : commission du mois précédent par caissier (Profit report du site lu par AutoMob,
+//                 même calcul que Moby > Rapports), envoyée dans le groupe Telegram de chaque caissier.
+//                 Verrou : tant que tg_settings commission_send ≠ « on », rien ne part aux agents ; adem reçoit seulement
+//                 l'aperçu en privé. Une seule fois par mois (tg_flags kind « commission »). &month=YYYY-MM pour un autre mois.
 //   &dry=1        calcule sans rien écrire ni envoyer.
 // Déploiement : connecteur Supabase (deploy_edge_function, verify_jwt false : la fonction vérifie la clé elle-même).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -276,6 +280,125 @@ export async function dailyProfit(dry: boolean, jour?: string) {
   return { jour: j, agents: liste.length, text };
 }
 
+// ---------- Commission du mois par caissier (le 3) ----------
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+// Un seul groupe par conversation réelle (même titre : ancien groupe devenu supergroupe, doublons) : on garde celui aux
+// rappels allumés, sinon le plus actif. Si l'un des doublons n'a pas de caissier fixe, le groupe couvre tous les caissiers
+// de l'agent. Un groupe où le bot n'a jamais vu de message est laissé de côté (le bot n'y est sans doute pas).
+export async function groupesActifs() {
+  const { data: gs } = await sb.from("tg_groups").select("chat_id, title, agent_id, cashier, remind").eq("active", true).not("agent_id", "is", null);
+  const out = new Map<string, any>();
+  for (const g of gs || []) {
+    const { data: m } = await sb.from("tg_messages").select("sent_at").eq("chat_id", g.chat_id).order("sent_at", { ascending: false }).limit(1);
+    const last = m && m[0] ? Date.parse(m[0].sent_at) : 0;
+    const k = String(g.title || g.chat_id).trim().toLowerCase();
+    const prev = out.get(k);
+    const libre = !g.cashier || !!prev?.libre;
+    if (!last && (!prev || !prev.last)) { out.set(k, { ...(prev || g), last: 0, libre, muet: true }); continue; }
+    if (!last) { prev.libre = libre; continue; }
+    if (!prev || prev.muet || (g.remind && !prev.remind) || (!!g.remind === !!prev.remind && last > prev.last)) out.set(k, { ...g, last, libre });
+    else prev.libre = libre;
+  }
+  return [...out.values()].map((g) => ({ ...g, cashier: g.libre ? null : g.cashier }));
+}
+
+export async function commission(dry: boolean, mois?: string) {
+  const now = new Date(Date.now() + 3600_000);
+  const m = mois || new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+  const [y, mo] = m.split("-").map(Number);
+  const fin = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+  const flag = y * 100 + mo, nomMois = MOIS[mo - 1] + " " + y;
+  const envoi = (await setting("commission_send")) === "on";
+  if (!dry) {
+    const { data: deja } = await sb.from("tg_flags").select("kind").eq("kind", envoi ? "commission" : "commission_apercu").eq("chat_id", 0).eq("message_id", flag).maybeSingle();
+    if (deja) return { skipped: envoi ? "déjà envoyé" : "aperçu déjà envoyé à adem", mois: m };
+  }
+  // Rapport du mois : lecture récente déjà faite par Moby (< 12 h), sinon AutoMob ; si AutoMob ne répond pas,
+  // dernière lecture faite après la fin du mois (le mois est clos, les chiffres ne bougent plus).
+  const params = { path: "/en/admin/report/reportbyprofit", body: { date_from: ddmmyyyy(m + "-01"), date_to: ddmmyyyy(fin), fin_group: [173147], kassa: [], showTotal: false } };
+  const dejaLu = async (depuis: number) => {
+    const { data } = await sb.from("site_requests").select("result").eq("status", "done").eq("params->>path", params.path)
+      .eq("params->body->>date_from", params.body.date_from).eq("params->body->>date_to", params.body.date_to)
+      .gt("created_at", new Date(depuis).toISOString()).order("created_at", { ascending: false }).limit(1);
+    return data && data[0] ? data[0].result : null;
+  };
+  const apresMois = Date.parse(fin + "T23:59:59+01:00") + 3600_000;
+  let res: any = await dejaLu(Math.max(apresMois, Date.now() - H12));
+  if (!res) res = await lireSite("read", params);
+  if (!res) res = await dejaLu(apresMois);
+  if (!res) return { skipped: "AutoMob n'a pas répondu, nouvel essai au prochain passage", mois: m };
+  const rows = Array.isArray(res?.data) ? res.data : [];
+
+  // Une ligne par caissier du site (les lignes du rapport sont par jour).
+  const par = new Map<string, { n: string; depIn: number; depOut: number; com: number }>();
+  for (const r of rows) {
+    if (Number(r.rowTypeId) !== 0) continue;
+    const n = String(r.name || "").replace(/\s*\([^)]*\)\s*$/, "");
+    const o = par.get(n) || { n, depIn: 0, depOut: 0, com: 0 };
+    o.depIn += Number(r.sumDepIn) || 0; o.depOut += Number(r.sumDepOut) || 0; o.com += Number(r.itogoNachislAgent) || 0;
+    par.set(n, o);
+  }
+  const D = await docs(["agents", "own"]);
+  const cfg = D.own?.cfg || {}, ag = D.agents || {};
+  const agents = Object.keys(ag).map((id) => ({ ...ag[id], id }));
+  const { data: ep } = await sb.from("site_epos").select("cashdesk_id, name, is_master");
+  const epos = (ep || []).filter((e: any) => !e.is_master).map((e: any) => ({ n: e.name, id: Number(e.cashdesk_id) }));
+  const { data: sm } = await sb.from("tg_site_map").select("cashier, cashdesk_id");
+  const carte = (sm || []).map((x: any) => ({ cashier: x.cashier, id: Number(x.cashdesk_id) }));
+  const map: Record<string, { a: string; c: string }> = {};
+  for (const a of agents) for (const k in (a.ep || {})) map[k] = { a: a.id, c: a.ep[k] || "" };
+  const taux = cfg.taux || {};
+  type Ligne = { site: string; a: string; c: string; depIn: number; depOut: number; com: number; t: number; part: number };
+  const lignes: Ligne[] = [];
+  for (const x of par.values()) {
+    if (!x.com && !x.depIn && !x.depOut) continue;
+    const key = C.eposKey(x.n);
+    let r = map[key];
+    if (!r || !r.c) { const e = epos.find((y: any) => C.eposKey(y.n) === key); r = relier(e ? e.n : x.n, epos, carte, agents, {}) || r || { a: "", c: "" }; }
+    const court = x.n.replace(/^.*? - /, ""), tt = Number(taux[court]), t = tt >= 1 && tt <= 100 ? tt : 20;
+    lignes.push({ site: court, a: r.a, c: r.c || court, depIn: x.depIn, depOut: x.depOut, com: x.com, t, part: Math.round(x.com * t / 100) });
+  }
+
+  // Groupe de chaque caissier : groupe au caissier fixe, sinon le groupe sans caissier de son agent (tous ses caissiers).
+  const groupes = await groupesActifs();
+  const same = (a: string, b: string) => norm(a) === norm(b);
+  const envois: { chat_id: number; title: string; text: string }[] = [];
+  const servis = new Set<Ligne>();
+  const muets: string[] = [];
+  for (const g of groupes) {
+    if (g.muet) { muets.push(g.title); continue; }
+    const ls = lignes.filter((l) => l.a === g.agent_id && (g.cashier ? same(l.c, g.cashier) || same(l.site, g.cashier) : true));
+    if (!ls.length) continue;
+    ls.forEach((l) => servis.add(l));
+    const bloc = ls.map((l) => (ls.length > 1 || !g.cashier ? `${l.c}\n` : "") +
+      `Dépôts : ${fmt(l.depIn)} · Retraits : ${fmt(l.depOut)}\nCommission du site : ${fmt(l.com)}\nPart Moby (${l.t} %) : ${fmt(l.part)}\nTa commission : ${fmt(l.com - l.part)}`).join("\n\n");
+    const tot = ls.length > 1 ? `\n\nTotal ta commission : ${fmt(ls.reduce((s, l) => s + l.com - l.part, 0))}` : "";
+    envois.push({ chat_id: g.chat_id, title: g.title, text: `💰 Commission de ${nomMois}${g.cashier ? " – " + g.cashier : ""}\n\n${bloc}${tot}` });
+  }
+  const sansGroupe = lignes.filter((l) => !servis.has(l) && l.com > 0);
+
+  const apercu = `💰 Commissions de ${nomMois} : ${envois.length} groupe(s)` +
+    (envoi ? "" : "\n🔒 Envoi aux agents pas encore activé : rien n'est parti. Dis « oui » à Claude dans le projet Moby pour activer.") +
+    `\n\n` + envois.map((e) => `➡️ ${e.title}\n${e.text}`).join("\n\n— — —\n\n") +
+    (sansGroupe.length ? `\n\nSans groupe Telegram (non envoyé) :\n` + sansGroupe.map((l) => `• ${l.site} : commission ${fmt(l.com)}, part Moby ${fmt(l.part)}`).join("\n") : "") +
+    (muets.length ? `\n\nGroupes où le bot n'a jamais vu de message (non envoyé) : ${muets.join(", ")}` : "");
+  if (dry) return { mois: m, envoi, groupes: envois.map((e) => e.title), sansGroupe: sansGroupe.map((l) => l.site), muets, apercu };
+
+  const { error } = await sb.from("tg_flags").insert({ kind: envoi ? "commission" : "commission_apercu", chat_id: 0, message_id: flag });
+  if (error) return { skipped: "déjà fait", mois: m };
+  const ok: string[] = [], ko: string[] = [];
+  if (envoi && TOKEN) {
+    for (const e of envois) {
+      const r = await tg("sendMessage", { chat_id: e.chat_id, text: e.text });
+      (r?.ok ? ok : ko).push(e.title);
+    }
+  }
+  // Aperçu (ou compte rendu de l'envoi) à adem en privé, en morceaux de 3 500 caractères au plus.
+  const rapport = envoi ? `✅ Commissions de ${nomMois} envoyées dans ${ok.length} groupe(s)` + (ko.length ? `\n⚠️ Échec : ${ko.join(", ")}` : "") + "\n\n" + apercu : apercu;
+  for (let i = 0; i < rapport.length; i += 3500) await toOwner(rapport.slice(i, i + 3500), false);
+  return { mois: m, envoi, envoyes: ok, echecs: ko, groupes: envois.length };
+}
+
 // ---------- Résumé des erreurs ----------
 export async function errorDigest(dry: boolean) {
   const { data } = await sb.from("app_errors").select("src, msg, n, last_at").eq("day", dayKey(Date.now())).order("n", { ascending: false }).limit(15);
@@ -297,8 +420,10 @@ Deno.serve(async (req) => {
   try {
     const jour = url.searchParams.get("day") || undefined;
     if (jour && !/^\d{4}-\d{2}-\d{2}$/.test(jour)) return new Response("bad day", { status: 400 });
+    const mois = url.searchParams.get("month") || undefined;
+    if (mois && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mois)) return new Response("bad month", { status: 400 });
     const out = cron === "import" ? await autoImport(dry) : cron === "health" ? await health(dry) : cron === "errors" ? await errorDigest(dry)
-      : cron === "profit" ? await dailyProfit(dry, jour) : null;
+      : cron === "profit" ? await dailyProfit(dry, jour) : cron === "commission" ? await commission(dry, mois) : null;
     return Response.json({ ok: out !== null, out });
   } catch (e) {
     console.error(e);

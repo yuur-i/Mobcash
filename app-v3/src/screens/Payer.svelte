@@ -38,10 +38,10 @@
       if (x) { choisir(x); if (m === 'encaisser' && x.a) { mode = 'encaisser'; saisie = reste(x) > 0 ? String(reste(x)) : ''; } }
     }
   });
-  let q = $state(''), saisie = $state(''), message = $state(''), envoi = $state(false), accord = $state(false), motif = $state('');
+  let q = $state(''), saisie = $state(''), message = $state(''), envoi = $state(false), accord = $state(false), motif = $state(''), noteEnc = $state('');
   const recherche = $derived(q ? frequents.filter(x => (x.c + ' ' + x.cm).toLowerCase().includes(q.toLowerCase())) : []);
   const montant = $derived(Number(saisie || 0));
-  const verif = $derived(choix && montant > 0 && mode === 'payer' ? controle(choix.a, choix.cm, montant, accord, motif) : { bloque: '' } as { bloque: string; accord?: string });
+  const verif = $derived(choix && montant > 0 && mode === 'payer' ? controle(choix.a, choix.cm, montant, accord, motif) : { bloque: '' } as { bloque: string; accord?: string; info?: string });
   const closAujourdhui = $derived(!!etat.clos[dayKey(Date.now())] && etat.role === 'proprietaire');
 
   const ROND = [50000, 100000, 200000, 300000, 500000, 1000000];
@@ -76,12 +76,12 @@
     if (mode === 'encaisser') {
       if (!choix.a) return;
       envoi = true; const nom = court(choix), m = montant;
-      message = await encaisser(choix.a.id, choix.cm, m);
+      message = await encaisser(choix.a.id, choix.cm, m, noteEnc.trim() || 'Ramassage');
       envoi = false;
-      if (!message) { vibrer(); saisie = ''; fermerChoix(); fait = DA(m) + ' encaissé chez ' + nom + '.'; setTimeout(() => (fait = ''), 5000); }
+      if (!message) { vibrer(); saisie = ''; noteEnc = ''; fermerChoix(); fait = DA(m) + ' encaissé chez ' + nom + '.'; setTimeout(() => (fait = ''), 5000); }
       return;
     }
-    if (verif.bloque || verif.accord) return;
+    if (verif.bloque) return;
     if (doublon && !doublonOk) { doublonOk = true; return; }
     envoi = true;
     message = await payer(choix.c, montant, motif);
@@ -124,9 +124,10 @@
   {#if doublon}<p class="alerte">Déjà payé {DA(montant)} à ce caissier à {heure(doublon.t)}. Appuyez deux fois pour payer encore.</p>{/if}
   {#if mode === 'payer' && montant > PLAFOND}<p class="alerte">Au-dessus du plafond de {DA(PLAFOND)} : le site refusera.</p>{/if}
   {#if verif.bloque}<p class="alerte">{verif.bloque}</p>{/if}
-  {#if verif.accord}<p class="alerte">{verif.accord} <button class="btn secondaire" onclick={() => (accord = true)}>Accepter le dépassement</button></p>{/if}
+  {#if verif.info}<p class="info-limite">{verif.info}</p>{/if}
   {#if closAujourdhui}<input class="recherche" placeholder="Journée clôturée : motif du paiement" bind:value={motif} />{/if}
   {#if mode === 'encaisser'}<p class="discret centre">Espèces reçues · rien n'est envoyé au site</p>
+    <input class="recherche" placeholder="Note (facultatif) : qui a remis, où…" bind:value={noteEnc} />
   {:else if !site.connecte}<p class="discret centre">managment.io n'est pas connecté : le paiement partira dès sa reconnexion.</p>{/if}
 
   <div class="suggestions" aria-label="Montants suggérés">
@@ -143,7 +144,7 @@
   {#if message}<p class="alerte" role="alert">{message}</p>{/if}
   <!-- Bouton juste sous le clavier : toujours visible sans descendre. -->
   <button class="btn principal geant" class:encaisse={mode === 'encaisser'} class:hors={mode === 'payer' && !site.connecte}
-    disabled={!(montant > 0) || envoi || (mode === 'payer' && (montant > PLAFOND || !!verif.bloque || !!verif.accord))} onclick={go}>{libelle}</button>
+    disabled={!(montant > 0) || envoi || (mode === 'payer' && (montant > PLAFOND || !!verif.bloque))} onclick={go}>{libelle}</button>
 {/if}
 
 {#if !choix && message}<p class="alerte" role="alert">{message}</p>{/if}
@@ -167,6 +168,7 @@
 </section>
 
 <style>
+  .info-limite { margin: 8px 0; padding: 8px 12px; border-radius: 12px; background: var(--retard-doux); color: var(--encre); font-size: 13px; }
   .tuiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
   @media (min-width: 560px) { .tuiles { grid-template-columns: repeat(3, 1fr); } }
   .tuile { min-height: 76px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; padding: 12px 14px; color: inherit; }

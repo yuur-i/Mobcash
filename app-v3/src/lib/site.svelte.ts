@@ -109,23 +109,24 @@ const ERREURS: Record<string, string> = {
   en_cours: 'Un retrait est déjà en cours pour ce caissier.'
 };
 
-/** Contrôles avant paiement : limites de l'agent et du caissier, journée clôturée. Renvoie un message ou ''. */
-export function controle(a: any, cm: string, m: number, accord: boolean, motif: string): { bloque: string; accord?: string } {
+/** Contrôles avant paiement : journée clôturée (bloque) et limites de l'agent et du caissier (info seulement).
+ *  Règle d'adem (18/12/2026) : un dépôt au-dessus de la limite passe quand même ; l'agent reçoit un rappel chaque matin sur Telegram. */
+export function controle(a: any, cm: string, m: number, _accord: boolean, motif: string): { bloque: string; accord?: string; info?: string } {
   if (!a) return { bloque: etat.role === 'proprietaire' ? '' : 'Ce caissier n’est relié à aucun agent : seul adem peut le payer.' };
-  const mc = { a, c: cm };
-  const apres = (a.c?.debt || 0) + m, cl = +((a.cl && a.cl[mc.c]) || 0), cApres = ((a.c?.byCash || {})[mc.c] || 0) + m;
+  const apres = (a.c?.debt || 0) + m, cl = +((a.cl && a.cl[cm]) || 0), cApres = ((a.c?.byCash || {})[cm] || 0) + m;
   const jour = C.dayKey(Date.now());
   if (etat.clos[jour]) {
     if (etat.role !== 'proprietaire') return { bloque: 'Journée clôturée par adem : paiement impossible aujourd’hui.' };
     if (motif.trim().length < 3) return { bloque: 'Journée clôturée : écrivez le motif pour payer.' };
   }
-  const overA = a.lim && apres > a.lim, overC = cl > 0 && cApres > cl;
-  if ((overA || overC) && !a.ovr && !accord) {
-    const quoi = overC ? 'la limite de ' + mc.c : 'la limite de ' + a.n;
-    return etat.role === 'proprietaire' ? { bloque: '', accord: 'Ce paiement dépasse ' + quoi + '.' } : { bloque: 'Limite atteinte (' + quoi + ') : demandez l’accord d’adem.' };
+  const overC = cl > 0 && cApres > cl, overA = a.lim > 0 && apres > a.lim;
+  if (overC || overA) {
+    const quoi = overC ? 'la limite de ' + cm + ' (' + DAc(cl) + ')' : 'la limite de ' + a.n + ' (' + DAc(a.lim) + ')';
+    return { bloque: '', info: 'Au-dessus de ' + quoi + ' : le dépôt passe, et un rappel part à l’agent chaque matin sur Telegram.' };
   }
   return { bloque: '' };
 }
+const DAc = (n: number) => Math.round(n).toLocaleString('fr-FR') + ' DA';
 
 /** Paye sur le site et compte le dépôt dans Moby (un seul geste). Renvoie un message d'erreur ou ''. */
 export async function payer(nom: string, m: number, motif = ''): Promise<string> {

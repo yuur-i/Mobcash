@@ -19,17 +19,20 @@
   const autres = $derived(k.actifs.filter(a => !k.route.stops.some((s: any) => s.id === a.id) && caissiersDe(a).length));
 
   // Ramassage par caissier : montant saisi ou proposé (sa dette), enregistré comme paiement du caissier.
-  let ouvert = $state(''), montant = $state(''), envoi = $state(false), msg = $state(''), erreur = $state('');
+  let ouvert = $state(''), montant = $state(''), note = $state(''), envoi = $state(false), msg = $state(''), erreur = $state('');
   const cle = (a: string, c: string) => a + '|' + c;
-  function ouvrir(a: string, c: string, d: number) { const x = cle(a, c); ouvert = ouvert === x ? '' : x; montant = d > 0 ? String(d) : ''; erreur = ''; }
+  function ouvrir(a: string, c: string, d: number, pre = '') { const x = pre + cle(a, c); ouvert = ouvert === x ? '' : x; montant = d > 0 ? String(d) : ''; note = ''; erreur = ''; }
   async function encaisser(ag: any, c: string) {
     const m = Math.round(Number(String(montant).replace(/\D/g, '')) || 0);
     if (m <= 0) { erreur = 'Montant ?'; return; }
-    envoi = true; erreur = await enregistrerRamassage(ag.id, c, m, 'Tournée'); envoi = false;
+    envoi = true; erreur = await enregistrerRamassage(ag.id, c, m, note.trim() ? 'Tournée · ' + note.trim() : 'Tournée'); envoi = false;
     if (erreur) return;
     msg = DA(m) + ' encaissé chez ' + c + ' (' + ag.n + ').'; ouvert = ''; montant = '';
     setTimeout(() => (msg = ''), 5000);
   }
+  // Liste du matin : tous les caissiers qui doivent quelque chose, du plus gros montant au plus petit (règle d'adem 18/12/2026).
+  const listeMatin = $derived(k.actifs.flatMap(a => caissiersDe(a).filter(c => c.d > 0).map(c => ({ a, c }))).sort((x, y) => y.c.d - x.c.d));
+  const totalMatin = $derived(listeMatin.reduce((s, x) => s + x.c.d, 0));
   const raison = (id: string) => k.plan.find(r => r.a.id === id)?.why.join(' · ') || '';
 </script>
 
@@ -38,6 +41,14 @@
   <div class="carte kpi"><small class="discret">Encaissé aujourd'hui</small><b class="chiffre recu">{DA(k.encaisseur.got)}</b></div>
   <div class="carte kpi"><small class="discret">Carburant</small><b class="chiffre">{DA(k.encaisseur.exp)}</b></div>
   <div class="carte kpi"><small class="discret">Espèces chez {etat.reglages.colName}</small><b class="chiffre">{DA(k.tresor.held[etat.reglages.colName] || 0)}</b></div>
+</section>
+
+<section class="carte bloc">
+  <div class="tete"><h2>Liste du matin · {listeMatin.length} caissier{listeMatin.length > 1 ? 's' : ''}</h2><b class="chiffre dette">{DA(totalMatin)}</b></div>
+  <small class="discret">Trié par montant dû, du plus gros au plus petit.</small>
+  {#if listeMatin.length}
+    <ul class="caissiers">{#each listeMatin as x, i (x.a.id + '|' + x.c.n)}{@render ligne(x.a, x.c, i + 1)}{/each}</ul>
+  {:else}<p class="discret">Personne ne doit rien ce matin.</p>{/if}
 </section>
 
 <section class="carte bloc">
@@ -66,27 +77,30 @@
 {#snippet liste(a: any)}
   {#if caissiersDe(a).length}
     <ul class="caissiers">
-      {#each caissiersDe(a) as c (c.n)}
-        {@const recu = recuAuj(a.id, c.n)}
-        <li>
-          <div class="ligne">
-            <span class="nom"><b>{c.n}</b><small class="discret">{c.d > 0 ? 'doit ' + DA(c.d) : 'à jour'}{recu ? ' · encaissé ' + DA(recu) + " aujourd'hui" : ''}</small></span>
-            {#if peutEncaisser()}<button class="btn petit" class:secondaire={ouvert !== cle(a.id, c.n)} class:principal={ouvert === cle(a.id, c.n)} onclick={() => ouvrir(a.id, c.n, c.d)}>Encaisser</button>{/if}
-          </div>
-          {#if ouvert === cle(a.id, c.n)}
-            <div class="form">
-              <input inputmode="numeric" placeholder="Montant en DA" value={montant ? Number(montant).toLocaleString('fr-FR') : ''} oninput={e => (montant = e.currentTarget.value.replace(/\D/g, ''))} />
-              {#if c.d > 0}<div class="props">{#each propositions(c.d) as v (v)}<button class="puce" aria-pressed={Number(montant) === v} onclick={() => (montant = String(v))}>{v === c.d ? 'Tout ' : ''}{DA(v)}</button>{/each}</div>{/if}
-              {#if erreur}<p class="rouge petit-txt">{erreur}</p>{/if}
-              <button class="btn principal plein" disabled={envoi || !Number(montant)} onclick={() => encaisser(a, c.n)}>{envoi ? 'Enregistrement…' : 'Encaissé ' + (Number(montant) ? DA(Number(montant)) : '')}</button>
-            </div>
-          {/if}
-        </li>
-      {/each}
+      {#each caissiersDe(a) as c (c.n)}{@render ligne(a, c, 0)}{/each}
     </ul>
   {/if}
 {/snippet}
-<p class="discret note">Dans l'app installée : bouton Démarrer / Terminer, suivi GPS pendant la tournée seulement, photo du reçu à chaque encaissement.</p>
+{#snippet ligne(a: any, c: { n: string; d: number }, rang: number)}
+  {@const recu = recuAuj(a.id, c.n)}
+  {@const id = (rang ? 'matin|' : '') + cle(a.id, c.n)}
+  <li>
+    <div class="ligne">
+      <span class="nom"><b>{rang ? rang + '. ' : ''}{c.n}</b><small class="discret">{c.d > 0 ? 'doit ' + DA(c.d) : 'à jour'}{rang ? ' · ' + a.n : ''}{recu ? ' · encaissé ' + DA(recu) + " aujourd'hui" : ''}</small></span>
+      {#if peutEncaisser()}<button class="btn petit" class:secondaire={ouvert !== id} class:principal={ouvert === id} onclick={() => ouvrir(a.id, c.n, c.d, rang ? 'matin|' : '')}>Encaisser</button>{/if}
+    </div>
+    {#if ouvert === id}
+      <div class="form">
+        <input inputmode="numeric" placeholder="Montant en DA" value={montant ? Number(montant).toLocaleString('fr-FR') : ''} oninput={e => (montant = e.currentTarget.value.replace(/\D/g, ''))} />
+        {#if c.d > 0}<div class="props">{#each propositions(c.d) as v (v)}<button class="puce" aria-pressed={Number(montant) === v} onclick={() => (montant = String(v))}>{v === c.d ? 'Tout ' : ''}{DA(v)}</button>{/each}</div>{/if}
+        <input class="note-enc" placeholder="Note (facultatif) : qui a remis, où…" bind:value={note} />
+        {#if erreur}<p class="rouge petit-txt">{erreur}</p>{/if}
+        <button class="btn principal plein" disabled={envoi || !Number(montant)} onclick={() => encaisser(a, c.n)}>{envoi ? 'Enregistrement…' : 'Encaissé ' + (Number(montant) ? DA(Number(montant)) : '')}</button>
+      </div>
+    {/if}
+  </li>
+{/snippet}
+<p class="discret note">Dans l'app installée : bouton Démarrer / Terminer, suivi GPS pendant la tournée seulement. Preuve d'un encaissement : une note suffit, pas de photo.</p>
 
 <style>
   .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
@@ -102,6 +116,7 @@
   .ligne { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .nom { display: flex; flex-direction: column; min-width: 0; }
   .form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .form input.note-enc { font-size: 15px; font-weight: 400; text-align: start; }
   .form input { min-height: 48px; border-radius: 12px; border: 1px solid var(--bord); background: var(--surface); color: var(--encre); padding: 0 12px; font-size: 20px; font-weight: 700; text-align: end; }
   .props { display: flex; flex-wrap: wrap; gap: 6px; }
   .plein { width: 100%; }

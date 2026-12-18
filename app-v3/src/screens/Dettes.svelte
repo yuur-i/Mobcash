@@ -6,6 +6,8 @@
   import { eposDe } from '../lib/site.svelte';
   import { peutEncaisser } from '../lib/ramassage';
   import LigneOp from '../components/LigneOp.svelte';
+  import { relevePdf, moisRecents } from '../lib/releve';
+  import { partagerFichier } from '../lib/pdf';
   const k = $derived(calcul());
   let q = $state('');
   const liste = $derived(k.A.filter(a => (etat.role === 'proprietaire' || !(etat.perms.ag?.length) || etat.perms.ag.includes(a.id)) && (!q || (a.n + ' ' + (a.city || '') + ' ' + (a.cash || []).join(' ')).toLowerCase().includes(q.toLowerCase()))));
@@ -18,6 +20,16 @@
     if (live.mode === 'pret') for (const j in par) await ecrire('ver', j, { o: par[j] });
   }
   const payerCaissier = (c: string, mode: '' | 'encaisser' = '') => { etat.preCaissier = eposDe(c) || c; etat.preMode = mode; aller('payer'); };
+  // Relevé mensuel en PDF : créé sur le téléphone, adem le partage lui-même (rien n'est envoyé tout seul).
+  const MOIS_LISTE = moisRecents();
+  let moisPdf = $state(MOIS_LISTE[1].v), caissierPdf = $state(''), msgPdf = $state(''), envoiPdf = $state(false);
+  const peutReleve = () => etat.role === 'proprietaire' || !!Number(etat.perms.rel);
+  async function creerPdf(a: any) {
+    envoiPdf = true; msgPdf = '';
+    try { const r = relevePdf(a, moisPdf, caissierPdf); msgPdf = await partagerFichier(r.octets, r.nom, r.titre); }
+    catch (e) { msgPdf = 'PDF impossible : ' + String((e as Error)?.message || e); }
+    envoiPdf = false;
+  }
   const statut = (a: any) => a.off ? ['désactivé', ''] : a.c.over ? [Math.round(a.c.pct * 100) + ' % de la limite', 'dette'] : a.c.late ? ['retard ' + a.c.since + ' j', 'retard'] : a.c.debt > 0 ? ['en cours', 'recu'] : ['en règle', 'recu'];
 </script>
 
@@ -40,6 +52,18 @@
           <button class="btn secondaire petit" onclick={() => payerCaissier(c)}>Payer</button>{/if}</div>
     {:else}<p class="discret">Rien à répartir.</p>{/each}
   </section>
+  {#if peutReleve()}
+    <section class="carte bloc">
+      <h2>Relevé du mois (PDF)</h2>
+      <div class="pdf">
+        <select class="champ" bind:value={moisPdf} aria-label="Mois">{#each MOIS_LISTE as m (m.v)}<option value={m.v}>{m.nom}</option>{/each}</select>
+        <select class="champ" bind:value={caissierPdf} aria-label="Caissier"><option value="">Tous les caissiers</option>{#each (a.cash || []) as c (c)}<option value={c}>{c}</option>{/each}</select>
+        <button class="btn principal" disabled={envoiPdf} onclick={() => creerPdf(a)}>{envoiPdf ? 'Création…' : 'Créer et partager'}</button>
+      </div>
+      <small class="discret">Le PDF reste sur ce téléphone : c'est vous qui choisissez à qui l'envoyer.</small>
+      {#if msgPdf}<p class="alerte">{msgPdf}</p>{/if}
+    </section>
+  {/if}
   <section class="carte bloc">
     <h2>Relevé</h2>
     {#each [...a.c.lines].reverse() as o (o.id)}<LigneOp {o} jour />{/each}
@@ -71,6 +95,8 @@
 {/if}
 
 <style>
+  .pdf { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .pdf .champ { flex: 1 1 140px; min-height: 44px; }
   .recherche { width: 100%; min-height: 48px; border-radius: var(--rayon); border: 1px solid var(--bord); background: var(--surface); padding: 0 14px; margin-bottom: 12px; }
   .agent { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; background: none; border: 0; border-bottom: 1px solid var(--bord); text-align: start; cursor: pointer; }
   .agent:last-child { border-bottom: 0; }

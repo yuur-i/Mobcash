@@ -186,6 +186,9 @@ begin
   perform cron.schedule('moby-ops-errors', '5 20 * * *', format(cmd, base || 'errors'));
   -- Profit de la veille par agent : 8 h 15 à Alger, nouvel essai à 9 h 15 et 11 h 15 si AutoMob n'a pas répondu.
   perform cron.schedule('moby-ops-profit', '15 7,8,10 * * *', format(cmd, base || 'profit'));
+  -- Commission du mois précédent par caissier, le 3 à 8 h 30 (Alger), nouveaux essais 9 h 30 et 11 h 30.
+  -- Rien ne part aux agents tant que tg_settings commission_send ≠ 'on' (adem reçoit l'aperçu).
+  perform cron.schedule('moby-ops-commission', '30 7,8,10 3 * *', format(cmd, base || 'commission'));
 end $$;
 
 -- ---------- 6. Notifications instantanées (Moby, sans Firebase) ----------
