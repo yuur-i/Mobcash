@@ -136,7 +136,8 @@ function treasury(cfg: any, deps: any, pays: any, own: any, range: any) {
     if (o.x) return;
     if (o.k === 'h') { held[o.col] = (held[o.col] || 0) - o.m; if (o.t >= cT) cash += o.m; }
     if (o.k === 't') {
-      const cost = o.usdt * o.buy, cr = o.usdt * o.cr;
+      /* fee : frais de la recharge (LASLOBIT, MoneyGo…) payés en plus de l'achat des USDT. */
+      const cost = o.usdt * o.buy + (+o.fee || 0), cr = o.usdt * o.cr;
       if (o.t >= cT) cash -= cost;
       if (o.t >= mT) master += cr;
       if (inR(o.t)) pr.fx += cr - cost;

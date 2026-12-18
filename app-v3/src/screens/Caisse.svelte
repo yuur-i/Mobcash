@@ -15,14 +15,21 @@
   // Prix USDT de la caisse (own/cfg usdtBuy, usdtCr) : servent aux recharges détectées et préremplissent la saisie.
   const prixAchat = $derived(Number(etat.reglages.usdtBuy) || Number(dernier.buy) || 270);
   const prixCredit = $derived(Number(etat.reglages.usdtCr) || Number(dernier.cr) || 280);
-  let usdt = $state(''), achat = $state(''), credit = $state(''), note = $state('');
+  let usdt = $state(''), achat = $state(''), credit = $state(''), note = $state(''), frais = $state(''), source = $state('');
+  // Fournisseurs de recharge (choix d'adem 18/12/2026 : chaque recharge avec son taux et ses frais, pour la vraie marge).
+  const SOURCES = ['LASLOBIT', 'MoneyGo', 'Autre'];
+  const fr = $derived(Math.round(Number(String(frais).replace(/\s/g, '').replace(',', '.')) || 0));
+  const marge = (o: any) => Math.round((o.auto ? o.m : o.usdt * o.cr) - o.usdt * o.buy - (+o.fee || 0));
+  const recharges = $derived([...etat.tresorerie].filter((o: any) => o.k === 't' && !o.x).sort((a: any, b: any) => b.t - a.t));
+  const moisCourant = $derived(C.dayKey(Date.now()).slice(0, 7));
+  const margeMois = $derived(recharges.filter((o: any) => C.dayKey(o.t).slice(0, 7) === moisCourant).reduce((t: number, o: any) => t + marge(o), 0));
   const u = $derived(Number(usdt.replace(',', '.')) || 0), b = $derived(Number((achat || String(prixAchat)).replace(',', '.')) || 0), c = $derived(Number((credit || String(prixCredit)).replace(',', '.')) || 0);
   const nd = (v: string) => Number(String(v).replace(/\s/g, '').replace(',', '.')) || 0;
   // Recharges détectées des 3 derniers jours, pas encore vérifiées.
   const aVerifier = $derived(etat.tresorerie.filter((o: any) => o.k === 't' && o.auto && !o.ok && !o.x && Date.now() - o.t < 3 * 86400000).sort((a: any, b: any) => b.t - a.t));
   let sel = $state<any>(null), selUsdt = $state(''), selAchat = $state('');
   const su = $derived(nd(selUsdt)), sb2 = $derived(nd(selAchat));
-  function ouvrirAuto(o: any) { sel = o; selUsdt = String(o.usdt); selAchat = String(o.buy); form = 'auto'; msg = ''; }
+  function ouvrirAuto(o: any) { sel = o; selUsdt = String(o.usdt); selAchat = String(o.buy); frais = o.fee ? String(o.fee) : ''; source = o.src || ''; form = 'auto'; msg = ''; }
   async function corriger(id: string, t: number, patch: any, ok: string) {
     envoi = true; let e = '';
     if (live.mode === 'pret') e = await ecrire('own', C.dayKey(t).slice(0, 7), { o: { [id]: patch } });
@@ -30,8 +37,8 @@
     msg = e || ok; envoi = false;
     if (!e) { form = ''; sel = null; }
   }
-  const validerAuto = () => sel && su > 0 && sb2 > 0 && corriger(sel.id, sel.t, { usdt: su, buy: sb2, cr: Math.round(sel.m / su * 100) / 100, ok: 1 },
-    'Recharge vérifiée : ' + su + ' USDT · gain ' + DA(Math.round(sel.m - su * sb2)));
+  const validerAuto = () => sel && su > 0 && sb2 > 0 && corriger(sel.id, sel.t, { usdt: su, buy: sb2, cr: Math.round(sel.m / su * 100) / 100, ok: 1, fee: fr, ...(source ? { src: source } : {}) },
+    'Recharge vérifiée : ' + su + ' USDT · marge ' + DA(Math.round(sel.m - su * sb2 - fr)));
   const pasUsdt = () => sel && corriger(sel.id, sel.t, { x: 1, xt: Date.now(), xb: 'o', xr: 'Pas une recharge USDT' }, 'Retirée de la caisse. Pense à « Contrôler » le solde du compte maître.');
   // Écart entre le solde réel du compte maître (synchro AutoMob, < 15 min) et le solde attendu par la caisse.
   const ECART_MAX = 20000;
@@ -55,16 +62,16 @@
     if (live.mode === 'pret') e = await ecrire('own', C.dayKey(op.t).slice(0, 7), { o: { [id]: op } });
     else etat.tresorerie = [...etat.tresorerie, { ...op, id }];
     msg = e || ok; envoi = false;
-    if (!e) { form = ''; usdt = ''; achat = ''; credit = ''; note = ''; montant = ''; soldeReel = ''; especes = ''; }
+    if (!e) { form = ''; usdt = ''; achat = ''; credit = ''; note = ''; frais = ''; source = ''; montant = ''; soldeReel = ''; especes = ''; }
     return !e;
   }
   function enregistrerUsdt() {
     if (!(u > 0 && b > 0 && c > 0)) return;
     // Déjà détectée sur le compte maître (même montant à 2 % près, moins de 12 h) : on la complète au lieu de la compter deux fois.
     const det: any = etat.tresorerie.find((o: any) => o.k === 't' && o.auto && !o.ok && !o.x && Date.now() - o.t < 12 * 3600000 && Math.abs(o.m - u * c) <= 0.02 * o.m);
-    if (det) return corriger(det.id, det.t, { usdt: u, buy: b, cr: Math.round(det.m / u * 100) / 100, ok: 1, ...(note.trim() ? { n: note.trim() } : {}) },
-      'Reliée à la recharge déjà détectée : ' + u + ' USDT · gain ' + DA(Math.round(det.m - u * b)));
-    return ajouter({ k: 't', usdt: u, buy: b, cr: c, t: Date.now(), n: note.trim() }, 'Recharge de ' + u + ' USDT enregistrée · gain ' + DA(Math.round(u * (c - b))));
+    if (det) return corriger(det.id, det.t, { usdt: u, buy: b, cr: Math.round(det.m / u * 100) / 100, ok: 1, fee: fr, ...(source ? { src: source } : {}), ...(note.trim() ? { n: note.trim() } : {}) },
+      'Reliée à la recharge déjà détectée : ' + u + ' USDT · marge ' + DA(Math.round(det.m - u * b - fr)));
+    return ajouter({ k: 't', usdt: u, buy: b, cr: c, fee: fr, ...(source ? { src: source } : {}), t: Date.now(), n: note.trim() }, 'Recharge de ' + u + ' USDT enregistrée · marge ' + DA(Math.round(u * (c - b) - fr)));
   }
   const enregistrerDepense = () => n(montant) > 0 && ajouter({ k: 'e', cat, m: n(montant), t: Date.now(), n: note.trim() }, 'Dépense enregistrée');
   async function controler() {
@@ -124,7 +131,9 @@
       <h2>Recharge détectée : +{DA(sel.m)}</h2>
       <div class="deux"><label>Nombre d'USDT<input class="champ" inputmode="decimal" bind:value={selUsdt} /></label>
         <label>Prix d'achat (DA / USDT)<input class="champ" inputmode="decimal" bind:value={selAchat} /></label></div>
-      <p class="apercu">{su > 0 ? 'Taux crédité ' + (Math.round(sel.m / su * 100) / 100) + ' DA · coût ' + DA(Math.round(su * sb2)) + ' · gain ' + DA(Math.round(sel.m - su * sb2)) : 'Indiquez le nombre d\'USDT achetés.'}</p>
+      <div class="puces">{#each SOURCES as v (v)}<button class="puce" aria-pressed={source === v} onclick={() => (source = source === v ? '' : v)}>{v}</button>{/each}</div>
+      <label>Frais de la recharge (DA)<input class="champ" inputmode="numeric" bind:value={frais} placeholder="0" /></label>
+      <p class="apercu">{su > 0 ? 'Taux crédité ' + (Math.round(sel.m / su * 100) / 100) + ' DA · coût ' + DA(Math.round(su * sb2 + fr)) + ' · marge ' + DA(Math.round(sel.m - su * sb2 - fr)) : 'Indiquez le nombre d\'USDT achetés.'}</p>
       <button class="btn principal" disabled={envoi || !(su > 0 && sb2 > 0)} onclick={validerAuto}>C'est juste, valider</button>
       <button class="btn" disabled={envoi} onclick={pasUsdt}>Ce n'était pas une recharge USDT</button>
     </section>
@@ -134,8 +143,10 @@
       <label>Montant en USDT<input class="champ" inputmode="decimal" bind:value={usdt} placeholder="ex. 1000" /></label>
       <div class="deux"><label>Prix d'achat (DA / USDT)<input class="champ" inputmode="decimal" bind:value={achat} placeholder={String(prixAchat)} /></label>
         <label>Taux crédité (DA / USDT)<input class="champ" inputmode="decimal" bind:value={credit} placeholder={String(prixCredit)} /></label></div>
+      <div class="puces">{#each SOURCES as v (v)}<button class="puce" aria-pressed={source === v} onclick={() => (source = source === v ? '' : v)}>{v}</button>{/each}</div>
+      <label>Frais de la recharge (DA)<input class="champ" inputmode="numeric" bind:value={frais} placeholder="0" /></label>
       <label>Note<input class="champ" bind:value={note} /></label>
-      <p class="apercu">{u > 0 ? 'Coût ' + DA(Math.round(u * b)) + ' · crédité ' + DA(Math.round(u * c)) + ' · gain ' + DA(Math.round(u * (c - b))) : 'Le coût sort de la caisse, le montant crédité entre sur le compte maître.'}</p>
+      <p class="apercu">{u > 0 ? 'Coût ' + DA(Math.round(u * b + fr)) + ' · crédité ' + DA(Math.round(u * c)) + ' · marge ' + DA(Math.round(u * (c - b) - fr)) : 'Le coût (achat + frais) sort de la caisse, le montant crédité entre sur le compte maître.'}</p>
       <button class="btn principal" disabled={envoi || !(u > 0 && b > 0 && c > 0)} onclick={enregistrerUsdt}>Enregistrer la recharge</button>
     </section>
   {:else if form === 'dep'}
@@ -160,10 +171,20 @@
   <section class="carte bloc">
     <h2>Bénéfice du mois</h2>
     <div class="l"><span>Commissions (ma part)</span><b class="chiffre recu">{DA(p.com)}</b></div>
-    <div class="l"><span>Gain sur les recharges USDT</span><b class="chiffre recu">{DA(p.fx)}</b></div>
+    <div class="l"><span>Marge sur les recharges (après frais)</span><b class="chiffre" class:recu={p.fx >= 0} class:dette={p.fx < 0}>{DA(p.fx)}</b></div>
     <div class="l"><span>Salaires et frais</span><b class="chiffre" class:dette={p.sal + p.frais > 0}>{p.sal + p.frais > 0 ? "−" : ""}{DA(p.sal + p.frais)}</b></div>
     <div class="l"><span>Véhicule</span><b class="chiffre" class:dette={p.veh > 0}>{p.veh > 0 ? "−" : ""}{DA(p.veh)}</b></div>
     <div class="l total"><span>Net</span><b class="chiffre" class:recu={p.net >= 0} class:dette={p.net < 0}>{DA(p.net)}</b></div>
+  </section>
+  <section class="carte bloc">
+    <div class="tete-rech"><h2>Recharges du compte</h2><small class="discret">Marge du mois <b class="chiffre" class:recu={margeMois >= 0} class:dette={margeMois < 0}>{DA(margeMois)}</b></small></div>
+    {#each recharges.slice(0, 30) as o (o.id)}
+      <div class="rech">
+        <span class="g"><b>{o.src || (o.auto ? 'Détectée' : 'Recharge')} · {o.usdt} USDT</b>
+          <small class="discret">{date(o.t)} à {heure(o.t)} · achat {o.buy} DA · crédité {o.cr} DA{o.fee ? ' · frais ' + DA(o.fee) : ''}{o.auto && !o.ok ? ' · à vérifier' : ''}</small></span>
+        <b class="chiffre" class:recu={marge(o) >= 0} class:dette={marge(o) < 0}>{DA(marge(o))}</b>
+      </div>
+    {:else}<p class="discret">Aucune recharge.</p>{/each}
   </section>
   <section class="carte bloc">
     <h2>Mouvements</h2>
@@ -180,6 +201,9 @@
 {/if}
 
 <style>
+  .tete-rech { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .rech { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--bord); }
+  .rech:last-child { border-bottom: 0; } .rech .g { display: flex; flex-direction: column; min-width: 0; }
   .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
   .kpi { padding: 14px; display: flex; flex-direction: column; gap: 4px; } .kpi b { font-size: 22px; }
   .bloc { padding: 14px 16px; margin-bottom: 12px; }
