@@ -37,7 +37,14 @@ public final class Store {
 
     /* Connexion en attente d'un code (rempli par PayerService) */
     private static volatile boolean waiting = false;
-    public static void waitingCode(boolean w) { waiting = w; }
+    private static volatile long waitSince = Long.MAX_VALUE;
+    public static void waitingCode(boolean w) {
+        if (w && !waiting) waitSince = System.currentTimeMillis() - 2000;
+        if (!w) waitSince = Long.MAX_VALUE;
+        waiting = w;
+    }
+    /** Début de l'attente du code (ms) ; Long.MAX_VALUE hors connexion. */
+    public static long waitSince() { return waitSince; }
     public static boolean waitingCode() { return waiting; }
 
     /* État affiché dans l'écran AutoMob */
