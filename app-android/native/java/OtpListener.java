@@ -18,7 +18,15 @@ public class OtpListener extends NotificationListenerService {
     static final Pattern WORD = Pattern.compile("(?i)code|otp|v[ée]rif|pin|auth|код|парол|كود|رمز");
     static volatile String lastPkg = "", lastTitle = "", seenPkg = "", seenTitle = "";
 
-    static String knownPkg(android.content.Context c) { return c.getSharedPreferences("mobcash_otp", MODE_PRIVATE).getString("pkg", "§"); }
+    /** Messageries : leurs groupes sont pleins de montants (100000, 1650000…), jamais une source de code sans le mot « code ». */
+    static final Pattern MESSENGER = Pattern.compile("(?i)telegram|whatsapp|com\\.facebook\\.orca|viber|signal|imo\\.android|snapchat|instagram");
+    static boolean messenger(String pkg) { return pkg != null && MESSENGER.matcher(pkg).find(); }
+
+    static String knownPkg(android.content.Context c) {
+        String p = c.getSharedPreferences("mobcash_otp", MODE_PRIVATE).getString("pkg", "§");
+        if (messenger(p)) { c.getSharedPreferences("mobcash_otp", MODE_PRIVATE).edit().remove("pkg").apply(); return "§"; } // ancienne mémoire erronée
+        return p;
+    }
 
     /** Nom affiché de l'appli (« Reddy »), le nom de paquet ne contient pas forcément « reddy ». */
     String appLabel(String pkg) {
@@ -54,13 +62,18 @@ public class OtpListener extends NotificationListenerService {
             if (getPackageName().equals(sbn.getPackageName())) return;
             Bundle ex = sbn.getNotification().extras;
             String t = text(ex);
-            boolean reddy = isReddy(sbn.getPackageName(), t) || isReddy(appLabel(sbn.getPackageName()), null) || sbn.getPackageName().equals(knownPkg(this));
+            String pkg = sbn.getPackageName();
+            boolean msgr = messenger(pkg);
+            // Une messagerie n'est « Reddy » que si le texte le dit ; sinon n'importe quel montant d'un groupe passerait pour un code.
+            boolean reddy = msgr ? isReddy("", t) : (isReddy(pkg, t) || isReddy(appLabel(pkg), null) || pkg.equals(knownPkg(this)));
             boolean waiting = Store.waitingCode();
+            // Code périmé : une notification postée avant le début de la connexion n'est jamais prise.
+            if (!reddy && sbn.getPostTime() < Store.waitSince()) return;
             boolean ongoing = (sbn.getNotification().flags & Notification.FLAG_ONGOING_EVENT) != 0;
             if (waiting && !ongoing) { seenPkg = sbn.getPackageName(); seenTitle = String.valueOf(ex.getCharSequence(Notification.EXTRA_TITLE)); }
             // Pendant une connexion en cours (5 min max après l'envoi du mot de passe), on accepte aussi
             // toute notification de message qui contient un seul nombre de 4 à 8 chiffres, même sans le mot « code ».
-            boolean lone = waiting && !ongoing && t.length() < 400 && countCodes(t) == 1;
+            boolean lone = waiting && !ongoing && !msgr && t.length() < 400 && countCodes(t) == 1;
             if (!reddy && !(waiting && WORD.matcher(t).find()) && !lone) return;
             lastPkg = sbn.getPackageName(); lastTitle = String.valueOf(ex.getCharSequence(Notification.EXTRA_TITLE));
             String code = null;
@@ -68,7 +81,7 @@ public class OtpListener extends NotificationListenerService {
             while (m.find()) code = m.group(1); // le dernier code du texte (le plus récent)
             if (code != null) {
                 Store.setCode(code); Store.status("code reçu (" + lastPkg + "), envoi au site…");
-                getSharedPreferences("mobcash_otp", MODE_PRIVATE).edit().putString("pkg", lastPkg).apply(); // appli du code retenue
+                if (!msgr) getSharedPreferences("mobcash_otp", MODE_PRIVATE).edit().putString("pkg", lastPkg).apply(); // appli du code retenue (jamais une messagerie)
             }
             else if (waiting) Store.status("notification de " + lastPkg + " sans code lisible (contenu masqué ?)");
         } catch (Exception ignored) {}
