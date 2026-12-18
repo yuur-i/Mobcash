@@ -282,19 +282,24 @@ export async function dailyProfit(dry: boolean, jour?: string) {
 
 // ---------- Commission du mois par caissier (le 3) ----------
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-// Un seul groupe par conversation réelle : les doublons (même titre et même caissier) n'en gardent qu'un.
+// Un seul groupe par conversation réelle (même titre : ancien groupe devenu supergroupe, doublons) : on garde celui aux
+// rappels allumés, sinon le plus actif. Si l'un des doublons n'a pas de caissier fixe, le groupe couvre tous les caissiers
+// de l'agent. Un groupe où le bot n'a jamais vu de message est laissé de côté (le bot n'y est sans doute pas).
 export async function groupesActifs() {
   const { data: gs } = await sb.from("tg_groups").select("chat_id, title, agent_id, cashier, remind").eq("active", true).not("agent_id", "is", null);
   const out = new Map<string, any>();
   for (const g of gs || []) {
     const { data: m } = await sb.from("tg_messages").select("sent_at").eq("chat_id", g.chat_id).order("sent_at", { ascending: false }).limit(1);
     const last = m && m[0] ? Date.parse(m[0].sent_at) : 0;
-    const k = String(g.title || g.chat_id).trim().toLowerCase() + "|" + (g.cashier || "");
+    const k = String(g.title || g.chat_id).trim().toLowerCase();
     const prev = out.get(k);
-    // Même choix que les rappels du bot : le groupe aux rappels allumés d'abord, sinon le plus actif.
-    if (!prev || (g.remind && !prev.remind) || (!!g.remind === !!prev.remind && last > prev.last)) out.set(k, { ...g, last });
+    const libre = !g.cashier || !!prev?.libre;
+    if (!last && (!prev || !prev.last)) { out.set(k, { ...(prev || g), last: 0, libre, muet: true }); continue; }
+    if (!last) { prev.libre = libre; continue; }
+    if (!prev || prev.muet || (g.remind && !prev.remind) || (!!g.remind === !!prev.remind && last > prev.last)) out.set(k, { ...g, last, libre });
+    else prev.libre = libre;
   }
-  return [...out.values()];
+  return [...out.values()].map((g) => ({ ...g, cashier: g.libre ? null : g.cashier }));
 }
 
 export async function commission(dry: boolean, mois?: string) {
@@ -359,7 +364,9 @@ export async function commission(dry: boolean, mois?: string) {
   const same = (a: string, b: string) => norm(a) === norm(b);
   const envois: { chat_id: number; title: string; text: string }[] = [];
   const servis = new Set<Ligne>();
+  const muets: string[] = [];
   for (const g of groupes) {
+    if (g.muet) { muets.push(g.title); continue; }
     const ls = lignes.filter((l) => l.a === g.agent_id && (g.cashier ? same(l.c, g.cashier) || same(l.site, g.cashier) : true));
     if (!ls.length) continue;
     ls.forEach((l) => servis.add(l));
@@ -373,8 +380,9 @@ export async function commission(dry: boolean, mois?: string) {
   const apercu = `💰 Commissions de ${nomMois} : ${envois.length} groupe(s)` +
     (envoi ? "" : "\n🔒 Envoi aux agents pas encore activé : rien n'est parti. Dis « oui » à Claude dans le projet Moby pour activer.") +
     `\n\n` + envois.map((e) => `➡️ ${e.title}\n${e.text}`).join("\n\n— — —\n\n") +
-    (sansGroupe.length ? `\n\nSans groupe Telegram (non envoyé) :\n` + sansGroupe.map((l) => `• ${l.site} : commission ${fmt(l.com)}, part Moby ${fmt(l.part)}`).join("\n") : "");
-  if (dry) return { mois: m, envoi, groupes: envois, sansGroupe, apercu };
+    (sansGroupe.length ? `\n\nSans groupe Telegram (non envoyé) :\n` + sansGroupe.map((l) => `• ${l.site} : commission ${fmt(l.com)}, part Moby ${fmt(l.part)}`).join("\n") : "") +
+    (muets.length ? `\n\nGroupes où le bot n'a jamais vu de message (non envoyé) : ${muets.join(", ")}` : "");
+  if (dry) return { mois: m, envoi, groupes: envois.map((e) => e.title), sansGroupe: sansGroupe.map((l) => l.site), muets, apercu };
 
   const { error } = await sb.from("tg_flags").insert({ kind: envoi ? "commission" : "commission_apercu", chat_id: 0, message_id: flag });
   if (error) return { skipped: "déjà fait", mois: m };
