@@ -12,6 +12,8 @@
 //                 même calcul que Moby > Rapports), envoyée dans le groupe Telegram de chaque caissier.
 //                 Verrou : tant que tg_settings commission_send ≠ « on », rien ne part aux agents ; adem reçoit seulement
 //                 l'aperçu en privé. Une seule fois par mois (tg_flags kind « commission »). &month=YYYY-MM pour un autre mois.
+//   ?cron=monthclose  le 1er : photo du mois précédent (dépôts, versements, reste par agent et caissier) dans
+//                 month_close (supabase/month-close.sql) ; adem et Salim sont prévenus, Salim confirme dans Moby.
 //   &dry=1        calcule sans rien écrire ni envoyer.
 // Déploiement : connecteur Supabase (deploy_edge_function, verify_jwt false : la fonction vérifie la clé elle-même).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -399,6 +401,59 @@ export async function commission(dry: boolean, mois?: string) {
   return { mois: m, envoi, envoyes: ok, echecs: ko, groupes: envois.length };
 }
 
+// ---------- Clôture du mois (le 1er) ----------
+export async function monthClose(dry: boolean, mois?: string) {
+  const now = new Date(Date.now() + 3600_000);
+  const m = mois || new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+  const [y, mo] = m.split("-").map(Number);
+  const de = Date.UTC(y, mo - 1, 1) - 3600_000, fin = Date.UTC(y, mo, 1) - 3600_000;
+  if (!dry) {
+    const { data: deja } = await sb.from("month_close").select("mois").eq("mois", m).maybeSingle();
+    if (deja) return { skipped: "déjà clôturé", mois: m };
+  }
+  const D = await docs(["agents", "dep", "pay"]);
+  const ag = D.agents || {};
+  const gone = (id: string) => !!(ag[id] && ag[id].del);
+  const deps = C.flat(D.dep || {}).filter((d: any) => !gone(d.a));
+  const pays = C.flat(D.pay || {}).filter((d: any) => !gone(d.a));
+  const agents: any[] = [];
+  for (const id in ag) {
+    if (gone(id)) continue;
+    const a = { ...ag[id], id };
+    const c = C.calcAgent(a, deps, pays, fin);
+    const ls = c.lines.filter((l: any) => !l.x);
+    const avant = ls.filter((l: any) => l.t < de).pop(), dans = ls.filter((l: any) => l.t >= de && l.t < fin);
+    const debut = avant ? avant.bal : 0;
+    const dep = dans.filter((l: any) => l.kind === "dep").reduce((x: number, l: any) => x + l.m, 0);
+    const ver = dans.filter((l: any) => l.kind !== "dep" && l.k === "p").reduce((x: number, l: any) => x + l.m, 0);
+    const autres = dans.filter((l: any) => l.kind !== "dep" && l.k !== "p").reduce((x: number, l: any) => x + (l.e || 0), 0);
+    const cais: Record<string, { c: string; dep: number; ver: number }> = {};
+    for (const l of dans) {
+      if (!l.c || (l.kind !== "dep" && l.k !== "p")) continue;
+      const o = cais[l.c] = cais[l.c] || { c: l.c, dep: 0, ver: 0 };
+      if (l.kind === "dep") o.dep += l.m; else o.ver += l.m;
+    }
+    if (!debut && !dans.length) continue;
+    agents.push({ id, n: a.n, debut: Math.round(debut), dep, ver, autres: Math.round(autres), fin: Math.round(debut + dep - ver + autres),
+      cais: Object.values(cais).sort((p, q) => q.dep - p.dep) });
+  }
+  agents.sort((p, q) => q.fin - p.fin);
+  const tot = { agents, dep: agents.reduce((x, a) => x + a.dep, 0), ver: agents.reduce((x, a) => x + a.ver, 0), fin: agents.reduce((x, a) => x + a.fin, 0) };
+  const MOISN = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"][mo - 1] + " " + y;
+  const text = `🗓️ Clôture de ${MOISN} prête\nDépôts ${fmt(tot.dep)} · versements ${fmt(tot.ver)} · reste à la fin ${fmt(tot.fin)}\n` +
+    agents.map((a) => `• ${a.n} : reste ${fmt(a.fin)} (dépôts ${fmt(a.dep)}, versements ${fmt(a.ver)})`).join("\n") +
+    "\n\nÀ confirmer dans Moby : Plus > Clôture du mois.";
+  if (dry) return { mois: m, tot, text };
+  const { error } = await sb.from("month_close").insert({ mois: m, tot });
+  if (error) return { skipped: "déjà clôturé", mois: m };
+  // adem et Salim (les confirmeurs du bot) sont prévenus en privé.
+  if (TOKEN) {
+    const { data: cf } = await sb.from("tg_confirmers").select("tg_user_id");
+    for (const c of cf || []) if (c.tg_user_id) await tg("sendMessage", { chat_id: Number(c.tg_user_id), text });
+  }
+  return { mois: m, agents: agents.length, dep: tot.dep, ver: tot.ver, fin: tot.fin };
+}
+
 // ---------- Résumé des erreurs ----------
 export async function errorDigest(dry: boolean) {
   const { data } = await sb.from("app_errors").select("src, msg, n, last_at").eq("day", dayKey(Date.now())).order("n", { ascending: false }).limit(15);
@@ -423,7 +478,8 @@ Deno.serve(async (req) => {
     const mois = url.searchParams.get("month") || undefined;
     if (mois && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mois)) return new Response("bad month", { status: 400 });
     const out = cron === "import" ? await autoImport(dry) : cron === "health" ? await health(dry) : cron === "errors" ? await errorDigest(dry)
-      : cron === "profit" ? await dailyProfit(dry, jour) : cron === "commission" ? await commission(dry, mois) : null;
+      : cron === "profit" ? await dailyProfit(dry, jour) : cron === "commission" ? await commission(dry, mois)
+      : cron === "monthclose" ? await monthClose(dry, mois) : null;
     return Response.json({ ok: out !== null, out });
   } catch (e) {
     console.error(e);
