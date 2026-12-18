@@ -2,7 +2,7 @@
 
 Registre des agents de recharge (PWA statique, GitHub Pages, données dans Supabase).
 
-- `index.html` + `core.js` : version actuelle. `core.js` contient ses règles de calcul (testées : `tests/core-v1.test.js`).
+- `index.html` : redirige vers Moby (`v3/`). La toute première version est gardée dans `v1.html` + `core.js` (règles testées : `tests/core-v1.test.js`).
 - `v2/` : nouvelle version, même base de données, publiée à côté sur `…/Mobcash/v2/`.
 
 ## Structure de la v2
