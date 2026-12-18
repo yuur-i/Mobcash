@@ -15,7 +15,7 @@
 <div class="filtres">{#each FILTRES as [v, t]}<button class="puce" aria-pressed={filtre === v} onclick={() => (filtre = v)}>{t}</button>{/each}</div>
 <section class="carte bloc">
   {#each lignes as o (o.id)}
-    <LigneOp {o} nom={nom(o.a)} />
+    <LigneOp {o} nom={nom(o.a)} annulable={!!o.a} />
     {#if statutSite(o.id)}{@const p = statutSite(o.id)!}<div class="site"><span class="badge {STATUTS[p.statut][1]}">Site : {STATUTS[p.statut][0]}</span></div>{/if}
   {:else}<p class="discret">Rien aujourd'hui pour ce filtre.</p>{/each}
 </section>

@@ -2,7 +2,8 @@
   // Réglages du propriétaire : limites par compte gérant et par caissier, réglages de tournée.
   // Mêmes champs que la v2 : agents/<id> { lim, days, cl: { caissier: limite }, ovr, off }, own/cfg { tourMin, tourStart }.
   import { calcul, etat } from '../lib/etat.svelte';
-  import { live, ecrire, client } from '../lib/live.svelte';
+  import { live, ecrire, client, toutes } from '../lib/live.svelte';
+  import { partagerFichier } from '../lib/pdf';
   import { onMount } from 'svelte';
   import { DA } from '../lib/format';
   import * as C from '../lib/core';
@@ -38,6 +39,13 @@
     const e = live.mode === 'pret' ? await ecrire('own', 'cfg', patch) : '';
     if (!e) Object.assign(etat.reglages, patch);
     msg = e || 'Réglage enregistré.'; setTimeout(() => (msg = ''), 2500);
+  }
+  // Sauvegarde complète (comme la v2) : tous les documents lus, dans un fichier JSON gardé sur le téléphone.
+  async function sauvegarde() {
+    const data = live.mode === 'pret' ? toutes() : { agents: etat.agents, demo: true };
+    const nom = 'moby-sauvegarde-' + C.dayKey(Date.now()) + '.json';
+    const e = await partagerFichier(new TextEncoder().encode(JSON.stringify({ app: 'Moby', t: Date.now(), data }, null, 1)), nom, 'Sauvegarde Moby', 'application/json');
+    msg = e || 'Sauvegarde créée : ' + nom; setTimeout(() => (msg = ''), 3000);
   }
 </script>
 
@@ -93,6 +101,12 @@
       <input class="champ" inputmode="numeric" value={etat.reglages.tourMin || 35} onchange={(e) => cfg({ tourMin: chiffre((e.currentTarget as HTMLInputElement).value) || 35 })} /></label>
     <label>Point de départ (adresse ou lien Maps)
       <input class="champ" value={etat.reglages.tourStart || ''} onchange={(e) => cfg({ tourStart: (e.currentTarget as HTMLInputElement).value.trim() })} /></label>
+  </section>
+
+  <h2>Sauvegarde</h2>
+  <section class="carte detail">
+    <p class="discret">Tous les agents, dépôts, paiements, trésorerie et réglages dans un fichier, à garder hors du téléphone.</p>
+    <button class="btn secondaire" onclick={sauvegarde}>Télécharger une sauvegarde</button>
   </section>
 {/if}
 

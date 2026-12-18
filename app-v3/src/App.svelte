@@ -20,6 +20,9 @@
   import AutoMob from './screens/AutoMob.svelte';
   import Erreurs from './screens/Erreurs.svelte';
   import Cloture from './screens/Cloture.svelte';
+  import ClotureJour from './screens/ClotureJour.svelte';
+  import Audit from './screens/Audit.svelte';
+  import Agent from './screens/Agent.svelte';
   import { installer as journalErreurs } from './lib/erreurs';
   import { lireAutoMob } from './lib/automob.svelte';
   import { auto as importAuto } from './lib/rapprochement';
@@ -39,7 +42,7 @@
 
   appliquer();
   const page = $derived(!route.page || (route.page === 'payer' && !peutPayer()) || (route.page === 'site' && etat.role !== 'proprietaire') ? 'accueil' : route.page);
-  const titres: Record<string, string> = { accueil: 'Moby', site: 'Site', payer: 'Payer', dettes: 'Dettes', journal: 'Journal', plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse', rapports: 'Rapports', reglages: 'Réglages', import: 'Import', automob: 'AutoMob', erreurs: 'Journal des erreurs', cloture: 'Clôture du mois', salim: 'Contrôle de ' + (etat.reglages.colName || 'Salim') };
+  const titres: Record<string, string> = { accueil: 'Moby', site: 'Site', payer: 'Payer', dettes: 'Dettes', journal: 'Journal', plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse', rapports: 'Rapports', reglages: 'Réglages', import: 'Import', automob: 'AutoMob', erreurs: 'Journal des erreurs', cloture: 'Clôture du mois', jour: 'Clôture du jour', audit: 'Journal des modifications', agent: 'Fiche agent', salim: 'Contrôle de ' + (etat.reglages.colName || 'Salim') };
   // Balayer à gauche ou à droite passe à l'onglet voisin (même ordre que la barre du bas).
   let depart: { x: number; y: number; t: number } | null = null;
   let sens = $state(0);
@@ -162,6 +165,9 @@
   {:else if page === 'automob' && peutPayer()}<AutoMob />
   {:else if page === 'erreurs' && etat.role === 'proprietaire'}<Erreurs />
   {:else if page === 'cloture'}<Cloture />
+  {:else if page === 'jour'}<ClotureJour />
+  {:else if page === 'audit'}<Audit />
+  {:else if page === 'agent'}<Agent />
   {:else}<Accueil />{/if}
   </div>{/key}
 </main>

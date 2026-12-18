@@ -2,7 +2,9 @@
   import { calcul, etat } from '../lib/etat.svelte';
   import { DA } from '../lib/format';
   import { route, aller } from '../lib/route.svelte';
-  import { live, ecrire } from '../lib/live.svelte';
+  import { live, ecrire, uid } from '../lib/live.svelte';
+  import * as C from '../lib/core';
+  import { date } from '../lib/format';
   import { eposDe } from '../lib/site.svelte';
   import { peutEncaisser } from '../lib/ramassage';
   import LigneOp from '../components/LigneOp.svelte';
@@ -30,6 +32,22 @@
     catch (e) { msgPdf = 'PDF impossible : ' + String((e as Error)?.message || e); }
     envoiPdf = false;
   }
+  // Promesses de paiement (own/prom, comme la v2) : le propriétaire les note, Accueil et la tournée les suivent.
+  let promM = $state(''), promD = $state(new Date(Date.now() + 86400000).toISOString().slice(0, 10)), promN = $state(''), msgProm = $state('');
+  const promesses = (id: string) => etat.promesses.filter((p: any) => p.a === id && !p.x).map((p: any) => ({ p, s: C.promiseStatus(p, etat.paiements, Date.now()) })).sort((x: any, y: any) => (y.p.t || 0) - (x.p.t || 0)).slice(0, 6);
+  async function promettre(id: string) {
+    const m = Number(promM.replace(/\D/g, '')); if (!m) { msgProm = 'Indiquez le montant promis.'; return; }
+    const pid = uid(), p = { a: id, m, d: promD, t: Date.now(), n: promN.trim(), by: 'o' };
+    const e = await ecrire('own', 'prom', { o: { [pid]: p } });
+    if (e) { msgProm = e; return; }
+    if (live.mode !== 'pret') etat.promesses = [...etat.promesses, { ...p, id: pid }];
+    promM = ''; promN = ''; msgProm = 'Promesse enregistrée.';
+  }
+  async function annulerPromesse(pid: string) {
+    const e = await ecrire('own', 'prom', { o: { [pid]: { x: 1 } } });
+    if (e) { msgProm = e; return; }
+    if (live.mode !== 'pret') etat.promesses = etat.promesses.map((p: any) => p.id === pid ? { ...p, x: 1 } : p);
+  }
   const statut = (a: any) => a.off ? ['désactivé', ''] : a.c.over ? [Math.round(a.c.pct * 100) + ' % de la limite', 'dette'] : a.c.late ? ['retard ' + a.c.since + ' j', 'retard'] : a.c.debt > 0 ? ['en cours', 'recu'] : ['en règle', 'recu'];
 </script>
 
@@ -41,6 +59,7 @@
       <span class="badge {statut(a)[1]}">{statut(a)[0]}</span></div>
     <div class="solde chiffre" class:dette={a.c.debt > 0}>{DA(a.c.debt)}</div>
     <div class="jauge"><div style="inline-size: {Math.min(100, a.c.pct * 100)}%" class:rouge={a.c.over}></div></div>
+    {#if etat.role === 'proprietaire'}<button class="btn petit modif" onclick={() => aller('agent/' + a.id)}>Modifier la fiche, caissiers, liens de relevé</button>{/if}
     <small class="discret">Limite {DA(a.lim)} · paiement attendu tous les {a.days} j · ancienneté : {DA(a.c.age.a)} (0-3 j), {DA(a.c.age.b)} (4-7 j), {DA(a.c.age.c)} (+7 j)</small>
   </section>
   <section class="carte bloc">
@@ -64,9 +83,26 @@
       {#if msgPdf}<p class="alerte">{msgPdf}</p>{/if}
     </section>
   {/if}
+  {#if etat.role === 'proprietaire'}
+    <section class="carte bloc">
+      <h2>Promesses de paiement</h2>
+      {#each promesses(a.id) as { p, s } (p.id)}
+        <div class="caissier"><div class="g"><span class="nom">{DA(p.m)} pour le {date(new Date(p.d + 'T12:00').getTime())}{p.n ? ' · ' + p.n : ''}</span><small class="discret">reçu depuis : {DA(s.paid)}</small></div>
+          <span class="badge {s.st === 'ok' ? 'recu' : s.st === 'ko' ? 'dette' : 'retard'}">{s.st === 'ok' ? 'tenue' : s.st === 'ko' ? 'non tenue' : s.st === 'today' ? 'aujourd’hui' : 'en attente'}</span>
+          {#if s.st !== 'ok'}<button class="btn petit" onclick={() => annulerPromesse(p.id)}>Annuler</button>{/if}</div>
+      {:else}<p class="discret">Aucune promesse.</p>{/each}
+      <div class="pdf">
+        <input class="champ" inputmode="numeric" placeholder="Montant promis (DA)" bind:value={promM} />
+        <input class="champ" type="date" bind:value={promD} aria-label="Pour le" />
+        <input class="champ" placeholder="Note (facultatif)" bind:value={promN} />
+        <button class="btn secondaire" onclick={() => promettre(a.id)}>Noter la promesse</button>
+      </div>
+      {#if msgProm}<p class="discret">{msgProm}</p>{/if}
+    </section>
+  {/if}
   <section class="carte bloc">
     <h2>Relevé</h2>
-    {#each [...a.c.lines].reverse() as o (o.id)}<LigneOp {o} jour />{/each}
+    {#each [...a.c.lines].reverse() as o (o.id)}<LigneOp {o} jour annulable={o.kind !== 'open'} />{/each}
   </section>
 {:else}
   {#if etat.role === 'proprietaire' || etat.perms.det}
@@ -82,6 +118,7 @@
       <button class="btn principal" onclick={valider}>Valider</button>
     </section>
   {/if}
+  {#if etat.role === 'proprietaire'}<button class="btn secondaire nouvel" onclick={() => aller('agent/nouveau')}>＋ Nouvel agent</button>{/if}
   <input class="recherche" type="search" placeholder="Chercher un agent, une ville, un caissier" bind:value={q} />
   <section class="carte">
     {#each liste as a (a.id)}
@@ -95,6 +132,8 @@
 {/if}
 
 <style>
+  .modif { margin: 0 0 8px; min-height: 40px; font-size: 14px; }
+  .nouvel { width: 100%; margin-bottom: 10px; }
   .pdf { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
   .pdf .champ { flex: 1 1 140px; min-height: 44px; }
   .recherche { width: 100%; min-height: 48px; border-radius: var(--rayon); border: 1px solid var(--bord); background: var(--surface); padding: 0 14px; margin-bottom: 12px; }

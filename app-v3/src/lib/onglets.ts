@@ -11,7 +11,8 @@ export function onglets(role: string, paye: boolean): Onglet[] {
 }
 /* Les pages rangées dans Plus comptent comme l'onglet Plus. */
 export function ongletDe(page: string, role: string): string {
-  return page === 'caisse' || page === 'salim' || page === 'rapports' || page === 'reglages' || page === 'import' || page === 'automob' || page === 'erreurs' || page === 'cloture' || page === 'saisie' || page === 'journal' || (page === 'tournee' && role === 'proprietaire') ? 'plus' : page;
+  if (page === 'agent') return 'dettes';
+  return page === 'caisse' || page === 'salim' || page === 'rapports' || page === 'reglages' || page === 'import' || page === 'automob' || page === 'erreurs' || page === 'cloture' || page === 'jour' || page === 'audit' || page === 'saisie' || page === 'journal' || (page === 'tournee' && role === 'proprietaire') ? 'plus' : page;
 }
 
 /* Balayage horizontal : renvoie -1 (vers la gauche = onglet suivant), 1 (onglet précédent) ou 0. */
