@@ -27,7 +27,7 @@ await new Promise((ok) => serveur.listen(0, ok));
 const BASE = `http://127.0.0.1:${serveur.address().port}/Mobcash/v3/`;
 
 const PAGES = {
-  proprietaire: ['accueil', 'payer', 'site', 'dettes', 'plus', 'journal', 'caisse', 'rapports', 'reglages', 'import', 'automob', 'erreurs', 'saisie', 'tournee', 'salim'],
+  proprietaire: ['accueil', 'payer', 'site', 'dettes', 'plus', 'journal', 'caisse', 'rapports', 'reglages', 'import', 'automob', 'erreurs', 'saisie', 'tournee', 'salim', 'jour', 'audit', 'agent/nouveau', 'agent/a1', 'dettes/a1'],
   operateur: ['accueil', 'tournee', 'payer', 'dettes', 'plus', 'journal', 'saisie', 'automob']
 };
 

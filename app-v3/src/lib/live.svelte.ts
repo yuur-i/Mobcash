@@ -217,6 +217,19 @@ export async function ecrire(c: string, id: string, patch: any): Promise<string>
   prendre([{ coll: c, id, data: r.data }]); appliquer();
   return '';
 }
+/** Remplace un document v2 en entier (put_doc, propriétaire seulement) : sert quand une clé doit disparaître
+    (caissier retiré, lien de relevé retiré), ce que merge_doc ne sait pas faire. */
+export async function remplacer(c: string, id: string, doc: any): Promise<string> {
+  if (live.mode !== 'pret') return ''; // démo : l'écran modifie lui-même les données d'exemple
+  let r: any; try { r = await sb!.rpc('put_doc', { p_coll: c, p_id: id, p_data: doc }); } catch (e) { r = { error: e }; }
+  if (r.error) return horsLigne(r.error) ? 'Pas de réseau : réessayez une fois connecté.' : r.error.code === '42501' ? 'Action réservée au propriétaire.' : 'Enregistrement impossible. Réessayez.';
+  prendre([{ coll: c, id, data: r.data }]); appliquer();
+  return '';
+}
+/** Document v2 brut tel que lu (copie), pour le modifier avant remplacer(). */
+export const brut = (c: string, id: string): any => JSON.parse(JSON.stringify((cache[c] || {})[id] || {}));
+/** Toutes les données v2 lues, pour la sauvegarde. */
+export const toutes = (): any => JSON.parse(JSON.stringify(cache));
 // Saisies restées en file à la dernière fermeture de Moby.
 live.attente = lireFile().length;
 

@@ -69,7 +69,7 @@ export class Pdf {
 
 /** Partage le fichier : feuille de partage Android (APK avec les modules Share + Filesystem), partage du navigateur,
  *  sinon téléchargement. Renvoie un message pour l'écran. */
-export async function partagerFichier(octetsPdf: Uint8Array, nom: string, titre: string): Promise<string> {
+export async function partagerFichier(octetsPdf: Uint8Array, nom: string, titre: string, type = 'application/pdf'): Promise<string> {
   const cap = (window as any).Capacitor;
   const P = cap?.isNativePlatform?.() ? cap.Plugins : null;
   if (P?.Filesystem && P?.Share) {
@@ -78,7 +78,7 @@ export async function partagerFichier(octetsPdf: Uint8Array, nom: string, titre:
     await P.Share.share({ title: titre, files: [r.uri], dialogTitle: 'Partager le relevé' });
     return '';
   }
-  const fichier = new File([octetsPdf as BlobPart], nom, { type: 'application/pdf' });
+  const fichier = new File([octetsPdf as BlobPart], nom, { type });
   const nav = navigator as any;
   if (nav.canShare?.({ files: [fichier] })) {
     try { await nav.share({ files: [fichier], title: titre }); return ''; } catch (e) { if ((e as Error)?.name === 'AbortError') return ''; }

@@ -33,6 +33,9 @@
   const manque = $derived(Math.max(0, Math.round(prevision.total - site.maitre)));
   const parId = $derived(Object.fromEntries(etat.agents.map(a => [a.id, a])));
   const controles = $derived(C.anomalies(etat.depots, etat.paiements, parId, Date.now(), 7).filter((c: any) => !/^Dépôt à \d+ h/.test(c.txt)).slice(0, 5));
+  // Qui appeler aujourd'hui (repris de la v2) : score de risque 0 à 100 de core.riskRank.
+  const appeler = $derived(k.risque.filter((r: any) => r.score >= 20 || r.why.length));
+  let tousAppels = $state(false);
   const promJour = $derived(etat.promesses.filter((p: any) => !p.x && p.d === C.dayKey(Date.now())).map((p: any) => ({ p, s: C.promiseStatus(p, etat.paiements, Date.now()) })));
   const ouvrir = (n: string) => { etat.ficheEpos = n; aller('site'); };
 </script>
@@ -135,6 +138,18 @@
     </section>
   {/if}
 
+  {#if appeler.length}
+    <section class="carte bloc">
+      <h2>Qui appeler aujourd’hui ({appeler.length})</h2>
+      {#each appeler.slice(0, tousAppels ? 99 : 5) as r (r.a.id)}
+        <div class="rec"><span class="score" class:grave={r.score >= 60} class:moyen={r.score >= 35 && r.score < 60}>{r.score}</span>
+          <button class="g ligne-btn appel" onclick={() => aller('dettes/' + r.a.id)}><b>{r.a.n}</b><small class="discret">{r.why.join(' · ') || 'dette en cours'}</small></button>
+          {#if r.a.tel}<a class="btn tel" href={'tel:' + String(r.a.tel).replace(/[^\d+]/g, '')} aria-label="Appeler {r.a.n}">☎</a>{/if}</div>
+      {/each}
+      {#if appeler.length > 5}<button class="puce" onclick={() => (tousAppels = !tousAppels)}>{tousAppels ? 'Moins' : 'Tout voir'}</button>{/if}
+    </section>
+  {/if}
+
   {#if top.length}
     <section class="carte bloc">
       <h2>Plus grosses dettes</h2>
@@ -201,4 +216,9 @@
   .ligne-btn { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--bord); text-align: start; cursor: pointer; color: inherit; }
   .ligne-btn:last-child { border-bottom: 0; }
   .g { flex: 1; display: flex; flex-direction: column; } small { font-size: 13px; }
+  .score { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--action-doux); color: var(--action); }
+  .score.moyen { background: var(--retard-doux); color: var(--retard); }
+  .score.grave { background: var(--dette-doux, var(--retard-doux)); color: var(--dette); }
+  .appel { flex: 1; display: flex; flex-direction: column; align-items: flex-start; background: none; border: 0; text-align: start; padding: 0; cursor: pointer; color: inherit; min-width: 0; }
+  .tel { min-height: 40px; padding: 0 12px; text-decoration: none; }
 </style>
