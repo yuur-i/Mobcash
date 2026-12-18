@@ -1,6 +1,6 @@
 <script lang="ts">
   import { calcul, etat } from '../lib/etat.svelte';
-  import { DA, date } from '../lib/format';
+  import { DA, date, heure } from '../lib/format';
   import * as C from '../lib/core';
   import { live, ecrire, uid } from '../lib/live.svelte';
   import { site } from '../lib/site.svelte';
@@ -9,10 +9,39 @@
   const libelle: Record<string, string> = { t: 'Recharge USDT', e: 'Dépense', h: 'Remise', k: 'Contrôle du master', m: 'Commission' };
 
   // Saisies de la caisse, mêmes formats que la v2 : own/<AAAA-MM> { k:'t' usdt buy cr | k:'e' cat m | k:'k' solde exp }, recalage dans own/cfg.
-  let form = $state<'' | 'usdt' | 'dep' | 'ctrl'>(''), msg = $state(''), envoi = $state(false);
+  // Recharges détectées sur le compte maître (supabase/master-usdt.sql) : k:'t' avec auto:1 et m = DA crédités ; ok:1 une fois vérifiée.
+  let form = $state<'' | 'usdt' | 'dep' | 'ctrl' | 'prix' | 'auto'>(''), msg = $state(''), envoi = $state(false);
   const dernier: any = $derived([...etat.tresorerie].filter((o: any) => o.k === 't' && !o.x).sort((a: any, b: any) => a.t - b.t).pop() || { buy: 270, cr: 280 });
+  // Prix USDT de la caisse (own/cfg usdtBuy, usdtCr) : servent aux recharges détectées et préremplissent la saisie.
+  const prixAchat = $derived(Number(etat.reglages.usdtBuy) || Number(dernier.buy) || 270);
+  const prixCredit = $derived(Number(etat.reglages.usdtCr) || Number(dernier.cr) || 280);
   let usdt = $state(''), achat = $state(''), credit = $state(''), note = $state('');
-  const u = $derived(Number(usdt.replace(',', '.')) || 0), b = $derived(Number((achat || String(dernier.buy)).replace(',', '.')) || 0), c = $derived(Number((credit || String(dernier.cr)).replace(',', '.')) || 0);
+  const u = $derived(Number(usdt.replace(',', '.')) || 0), b = $derived(Number((achat || String(prixAchat)).replace(',', '.')) || 0), c = $derived(Number((credit || String(prixCredit)).replace(',', '.')) || 0);
+  const nd = (v: string) => Number(String(v).replace(/\s/g, '').replace(',', '.')) || 0;
+  // Recharges détectées des 3 derniers jours, pas encore vérifiées.
+  const aVerifier = $derived(etat.tresorerie.filter((o: any) => o.k === 't' && o.auto && !o.ok && !o.x && Date.now() - o.t < 3 * 86400000).sort((a: any, b: any) => b.t - a.t));
+  let sel = $state<any>(null), selUsdt = $state(''), selAchat = $state('');
+  const su = $derived(nd(selUsdt)), sb2 = $derived(nd(selAchat));
+  function ouvrirAuto(o: any) { sel = o; selUsdt = String(o.usdt); selAchat = String(o.buy); form = 'auto'; msg = ''; }
+  async function corriger(id: string, t: number, patch: any, ok: string) {
+    envoi = true; let e = '';
+    if (live.mode === 'pret') e = await ecrire('own', C.dayKey(t).slice(0, 7), { o: { [id]: patch } });
+    else etat.tresorerie = etat.tresorerie.map((o: any) => (o.id === id ? { ...o, ...patch } : o));
+    msg = e || ok; envoi = false;
+    if (!e) { form = ''; sel = null; }
+  }
+  const validerAuto = () => sel && su > 0 && sb2 > 0 && corriger(sel.id, sel.t, { usdt: su, buy: sb2, cr: Math.round(sel.m / su * 100) / 100, ok: 1 },
+    'Recharge vérifiée : ' + su + ' USDT · gain ' + DA(Math.round(sel.m - su * sb2)));
+  const pasUsdt = () => sel && corriger(sel.id, sel.t, { x: 1, xt: Date.now(), xb: 'o', xr: 'Pas une recharge USDT' }, 'Retirée de la caisse. Pense à « Contrôler » le solde du compte maître.');
+  let pAchat = $state(''), pCredit = $state('');
+  async function enregistrerPrix() {
+    const patch = { usdtBuy: nd(pAchat) || prixAchat, usdtCr: nd(pCredit) || prixCredit };
+    envoi = true;
+    const e = live.mode === 'pret' ? await ecrire('own', 'cfg', patch) : '';
+    if (!e) Object.assign(etat.reglages, patch);
+    msg = e || 'Prix USDT enregistré'; envoi = false;
+    if (!e) form = '';
+  }
   let cat = $state('frais'), montant = $state('');
   let soldeReel = $state(''), especes = $state('');
   const n = (v: string) => Math.round(Number(String(v).replace(/\s/g, '').replace(',', '.')));
@@ -25,7 +54,14 @@
     if (!e) { form = ''; usdt = ''; achat = ''; credit = ''; note = ''; montant = ''; soldeReel = ''; especes = ''; }
     return !e;
   }
-  const enregistrerUsdt = () => u > 0 && b > 0 && c > 0 && ajouter({ k: 't', usdt: u, buy: b, cr: c, t: Date.now(), n: note.trim() }, 'Recharge de ' + u + ' USDT enregistrée · gain ' + DA(Math.round(u * (c - b))));
+  function enregistrerUsdt() {
+    if (!(u > 0 && b > 0 && c > 0)) return;
+    // Déjà détectée sur le compte maître (même montant à 2 % près, moins de 12 h) : on la complète au lieu de la compter deux fois.
+    const det: any = etat.tresorerie.find((o: any) => o.k === 't' && o.auto && !o.ok && !o.x && Date.now() - o.t < 12 * 3600000 && Math.abs(o.m - u * c) <= 0.02 * o.m);
+    if (det) return corriger(det.id, det.t, { usdt: u, buy: b, cr: Math.round(det.m / u * 100) / 100, ok: 1, ...(note.trim() ? { n: note.trim() } : {}) },
+      'Reliée à la recharge déjà détectée : ' + u + ' USDT · gain ' + DA(Math.round(det.m - u * b)));
+    return ajouter({ k: 't', usdt: u, buy: b, cr: c, t: Date.now(), n: note.trim() }, 'Recharge de ' + u + ' USDT enregistrée · gain ' + DA(Math.round(u * (c - b))));
+  }
   const enregistrerDepense = () => n(montant) > 0 && ajouter({ k: 'e', cat, m: n(montant), t: Date.now(), n: note.trim() }, 'Dépense enregistrée');
   async function controler() {
     const sr = soldeReel ? n(soldeReel) : NaN, ec = especes ? n(especes) : NaN, now = Date.now(), patch: any = {};
@@ -46,18 +82,47 @@
     <div class="carte kpi"><small class="discret">Solde master attendu</small><b class="chiffre">{DA(k.tresor.master)}</b></div>
   </section>
   {#if msg}<p class="note-ok" role="status">{msg}</p>{/if}
+  {#each aVerifier as o (o.id)}
+    <button class="carte detectee" onclick={() => ouvrirAuto(o)}>
+      <b>₮ Recharge détectée : +{DA(o.m)}</b>
+      <span>{date(o.t)} à {heure(o.t)} sur le compte maître. Comptée comme {o.usdt} USDT achetés {o.buy} DA, gain {DA(Math.round(o.m - o.usdt * o.buy))}.</span>
+      <small>Touchez pour vérifier le nombre d'USDT et le prix</small>
+    </button>
+  {/each}
+  <section class="carte bloc prix">
+    <div><small class="discret">Prix USDT (recharges détectées)</small>
+      <b>Achat {prixAchat} DA · crédité {prixCredit} DA</b></div>
+    <button class="btn" onclick={() => { form = form === 'prix' ? '' : 'prix'; msg = ''; pAchat = String(prixAchat); pCredit = String(prixCredit); }}>Changer</button>
+  </section>
   <div class="actions">
     <button class="btn" class:principal={form === 'usdt'} onclick={() => { form = form === 'usdt' ? '' : 'usdt'; msg = ''; }}><span class="ic">₮</span>Recharge USDT</button>
     <button class="btn" class:principal={form === 'dep'} onclick={() => { form = form === 'dep' ? '' : 'dep'; msg = ''; }}><span class="ic">−</span>Dépense</button>
     <button class="btn" class:principal={form === 'ctrl'} onclick={() => { form = form === 'ctrl' ? '' : 'ctrl'; msg = ''; soldeReel = site.maitre ? String(Math.round(site.maitre)) : ''; }}><span class="ic">✓</span>Contrôler</button>
   </div>
 
-  {#if form === 'usdt'}
+  {#if form === 'prix'}
+    <section class="carte bloc form">
+      <h2>Prix USDT</h2>
+      <div class="deux"><label>Prix d'achat (DA pour 1 USDT)<input class="champ" inputmode="decimal" bind:value={pAchat} /></label>
+        <label>Taux crédité habituel (DA pour 1 USDT)<input class="champ" inputmode="decimal" bind:value={pCredit} /></label></div>
+      <p class="apercu">Quand le solde du compte maître augmente, Moby enregistre seul la recharge : nombre d'USDT = DA reçus ÷ taux crédité, coût = USDT × prix d'achat.</p>
+      <button class="btn principal" disabled={envoi || !(nd(pAchat) > 0 && nd(pCredit) > 0)} onclick={enregistrerPrix}>Enregistrer le prix</button>
+    </section>
+  {:else if form === 'auto' && sel}
+    <section class="carte bloc form">
+      <h2>Recharge détectée : +{DA(sel.m)}</h2>
+      <div class="deux"><label>Nombre d'USDT<input class="champ" inputmode="decimal" bind:value={selUsdt} /></label>
+        <label>Prix d'achat (DA / USDT)<input class="champ" inputmode="decimal" bind:value={selAchat} /></label></div>
+      <p class="apercu">{su > 0 ? 'Taux crédité ' + (Math.round(sel.m / su * 100) / 100) + ' DA · coût ' + DA(Math.round(su * sb2)) + ' · gain ' + DA(Math.round(sel.m - su * sb2)) : 'Indiquez le nombre d\'USDT achetés.'}</p>
+      <button class="btn principal" disabled={envoi || !(su > 0 && sb2 > 0)} onclick={validerAuto}>C'est juste, valider</button>
+      <button class="btn" disabled={envoi} onclick={pasUsdt}>Ce n'était pas une recharge USDT</button>
+    </section>
+  {:else if form === 'usdt'}
     <section class="carte bloc form">
       <h2>Recharge USDT</h2>
       <label>Montant en USDT<input class="champ" inputmode="decimal" bind:value={usdt} placeholder="ex. 1000" /></label>
-      <div class="deux"><label>Prix d'achat (DA / USDT)<input class="champ" inputmode="decimal" bind:value={achat} placeholder={String(dernier.buy)} /></label>
-        <label>Taux crédité (DA / USDT)<input class="champ" inputmode="decimal" bind:value={credit} placeholder={String(dernier.cr)} /></label></div>
+      <div class="deux"><label>Prix d'achat (DA / USDT)<input class="champ" inputmode="decimal" bind:value={achat} placeholder={String(prixAchat)} /></label>
+        <label>Taux crédité (DA / USDT)<input class="champ" inputmode="decimal" bind:value={credit} placeholder={String(prixCredit)} /></label></div>
       <label>Note<input class="champ" bind:value={note} /></label>
       <p class="apercu">{u > 0 ? 'Coût ' + DA(Math.round(u * b)) + ' · crédité ' + DA(Math.round(u * c)) + ' · gain ' + DA(Math.round(u * (c - b))) : 'Le coût sort de la caisse, le montant crédité entre sur le compte maître.'}</p>
       <button class="btn principal" disabled={envoi || !(u > 0 && b > 0 && c > 0)} onclick={enregistrerUsdt}>Enregistrer la recharge</button>
@@ -92,8 +157,13 @@
   <section class="carte bloc">
     <h2>Mouvements</h2>
     {#each [...etat.tresorerie].reverse() as o (o.id)}
-      <div class="l"><span>{libelle[o.k]}{o.col ? ' · ' + o.col : ''}<small class="discret"> · {date(o.t)}</small></span>
-        <b class="chiffre">{o.k === 't' ? o.usdt + ' USDT' : DA(o.m)}</b></div>
+      {#if o.k === 't' && o.auto && !o.x}
+        <button class="l lien" onclick={() => ouvrirAuto(o)}><span>{libelle[o.k]} · {o.ok ? 'détectée, vérifiée' : 'détectée'}<small class="discret"> · {date(o.t)}</small></span>
+          <b class="chiffre">{o.usdt} USDT · +{DA(o.m)}</b></button>
+      {:else}
+        <div class="l" class:barre={o.x}><span>{libelle[o.k]}{o.col ? ' · ' + o.col : ''}{o.lk ? ' · vue sur le compte maître' : ''}<small class="discret"> · {date(o.t)}</small></span>
+          <b class="chiffre">{o.k === 't' ? o.usdt + ' USDT' : DA(o.m)}</b></div>
+      {/if}
     {/each}
   </section>
 {/if}
@@ -115,5 +185,11 @@
   .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .puces { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .apercu { font-size: 13px; color: var(--encre-2); margin: 2px 0 10px; }
+  .detectee { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: left; padding: 14px 16px; margin-bottom: 12px; border: 2px solid var(--action); background: var(--action-doux); color: var(--encre); font: inherit; cursor: pointer; }
+  .detectee b { font-size: 16px; } .detectee span { font-size: 14px; } .detectee small { color: var(--action); font-weight: 600; }
+  .prix { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .prix > div { display: flex; flex-direction: column; gap: 2px; }
+  .lien { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--bord); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .barre { opacity: .5; text-decoration: line-through; }
   .note-ok { background: var(--action-doux); color: var(--action); border-radius: 12px; padding: 10px 12px; font-size: 14px; font-weight: 600; }
 </style>
