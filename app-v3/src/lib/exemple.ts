@@ -41,6 +41,7 @@ export const paiements: Ligne[] = [
 
 export const tresorerie: Ligne[] = [
   { id: id(), k: 't', usdt: 2000, buy: 255, cr: 262, t: il_y_a(4), n: 'Recharge USDT' },
+  { id: id(), k: 't', auto: 1, m: 524000, usdt: 2000, buy: 255, cr: 262, t: il_y_a(0, 3), n: 'Détectée sur le compte maître' },
   { id: id(), k: 'e', cat: 'veh', m: 2500, t: il_y_a(0, 2), col: 'Salim', n: 'Carburant' },
   { id: id(), k: 'h', col: 'Salim', m: 200000, t: il_y_a(1), n: 'Remise à adem' }
 ];

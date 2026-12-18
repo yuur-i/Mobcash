@@ -2,7 +2,8 @@
 //   ?cron=import  toutes les 10 min : rapprochement des dépôts du site (site_deposits) avec Moby, même règles que
 //                 l'écran Import (lib/rapprochement.ts) : valide les saisies qui correspondent, ajoute les dépôts manquants.
 //                 Actif seulement si le réglage « import automatique » (own/cfg autoImp) est allumé.
-//   ?cron=health  toutes les 5 min : AutoMob muet, batterie faible, paiements en attente -> message privé à adem.
+//   ?cron=health  toutes les 5 min : AutoMob muet, batterie faible, paiements en attente, recharge du compte maître
+//                 détectée (site_master_moves, voir supabase/master-usdt.sql) -> message privé à adem.
 //   ?cron=errors  chaque soir : résumé des erreurs de Moby et d'AutoMob du jour (s'il y en a).
 //   &dry=1        calcule sans rien écrire ni envoyer.
 // Déploiement : connecteur Supabase (deploy_edge_function, verify_jwt false : la fonction vérifie la clé elle-même).
@@ -180,6 +181,17 @@ export async function health(dry: boolean) {
   }
   if (fresh.length && day) out.push(`⏳ ${fresh.length} paiement(s) validé(s) en attente sur le site depuis plus de 5 min :\n` +
     fresh.map((s) => `• ${fmt(Number(s.amount))} – ${s.cashier || "?"}`).join("\n") + "\nAutoMob est-il allumé et connecté ?");
+  // Recharges du compte maître détectées par site_master_check (supabase/master-usdt.sql) : un message chacune, en journée.
+  if (day) {
+    const { data: mv } = await sb.from("site_master_moves").select("*").is("notified_at", null).order("at").limit(10);
+    for (const m of mv || []) {
+      const usdt = Number(m.usdt), buy = Number(m.buy), gain = Number(m.amount) - usdt * buy;
+      out.push(m.linked
+        ? `₮ Recharge du compte maître : +${fmt(Number(m.amount))}. Reliée à ta saisie de ${usdt} USDT, rien à refaire.`
+        : `₮ Recharge du compte maître détectée : +${fmt(Number(m.amount))}.\nEnregistrée dans la caisse : ${usdt} USDT au taux ${m.cr}, achetés ${buy} DA, gain ${fmt(gain)}.\nPour corriger le nombre d'USDT ou le prix : Moby > Plus > Caisse.`);
+      if (!dry) await sb.from("site_master_moves").update({ notified_at: new Date().toISOString() }).eq("id", m.id);
+    }
+  }
   for (const t of out) await toOwner(t, dry);
   return out;
 }
