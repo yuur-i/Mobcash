@@ -33,6 +33,10 @@
   const validerAuto = () => sel && su > 0 && sb2 > 0 && corriger(sel.id, sel.t, { usdt: su, buy: sb2, cr: Math.round(sel.m / su * 100) / 100, ok: 1 },
     'Recharge vérifiée : ' + su + ' USDT · gain ' + DA(Math.round(sel.m - su * sb2)));
   const pasUsdt = () => sel && corriger(sel.id, sel.t, { x: 1, xt: Date.now(), xb: 'o', xr: 'Pas une recharge USDT' }, 'Retirée de la caisse. Pense à « Contrôler » le solde du compte maître.');
+  // Écart entre le solde réel du compte maître (synchro AutoMob, < 15 min) et le solde attendu par la caisse.
+  const ECART_MAX = 20000;
+  const ecart = $derived(site.connecte && site.maitre > 0 ? Math.round(site.maitre - k.tresor.master) : 0);
+  function ouvrirControle() { form = 'ctrl'; msg = ''; soldeReel = String(Math.round(site.maitre)); especes = ''; }
   let pAchat = $state(''), pCredit = $state('');
   async function enregistrerPrix() {
     const patch = { usdtBuy: nd(pAchat) || prixAchat, usdtCr: nd(pCredit) || prixCredit };
@@ -82,6 +86,13 @@
     <div class="carte kpi"><small class="discret">Solde master attendu</small><b class="chiffre">{DA(k.tresor.master)}</b></div>
   </section>
   {#if msg}<p class="note-ok" role="status">{msg}</p>{/if}
+  {#if Math.abs(ecart) > ECART_MAX && form !== 'ctrl'}
+    <button class="carte ecart" onclick={ouvrirControle}>
+      <b>⚠ Compte maître : écart de {ecart > 0 ? '+' : '−'}{DA(Math.abs(ecart))}</b>
+      <span>Solde réel {DA(site.maitre)} · attendu {DA(k.tresor.master)}. {ecart > 0 ? 'Une recharge ou une commission n\'est peut-être pas enregistrée.' : 'Un paiement ou une dépense n\'est peut-être pas enregistré.'} Si un paiement vient de partir, attendez la prochaine synchro (5 min).</span>
+      <small>Touchez pour contrôler et recaler</small>
+    </button>
+  {/if}
   {#each aVerifier as o (o.id)}
     <button class="carte detectee" onclick={() => ouvrirAuto(o)}>
       <b>₮ Recharge détectée : +{DA(o.m)}</b>
@@ -187,6 +198,8 @@
   .apercu { font-size: 13px; color: var(--encre-2); margin: 2px 0 10px; }
   .detectee { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: left; padding: 14px 16px; margin-bottom: 12px; border: 2px solid var(--action); background: var(--action-doux); color: var(--encre); font: inherit; cursor: pointer; }
   .detectee b { font-size: 16px; } .detectee span { font-size: 14px; } .detectee small { color: var(--action); font-weight: 600; }
+  .ecart { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: left; padding: 14px 16px; margin-bottom: 12px; border: 2px solid var(--rouge); background: var(--rouge-doux); color: var(--encre); font: inherit; cursor: pointer; }
+  .ecart b { font-size: 16px; } .ecart span { font-size: 14px; } .ecart small { font-weight: 600; }
   .prix { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .prix > div { display: flex; flex-direction: column; gap: 2px; }
   .lien { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--bord); font: inherit; color: inherit; text-align: left; cursor: pointer; }
