@@ -133,6 +133,27 @@ export async function autoImport(dry: boolean) {
     const proche = depots.find((d: any) => !d.x && !d.mg && !pris.has(d.id) && d.a === x.a && d.m === x.row.m && Math.abs(d.t - x.row.t) < H12);
     if (proche) { pris.add(proche.id); douteux.push(x); } else miss.push(x);
   }
+  // Demande non payée par AutoMob (ex. solde master insuffisant) puis payée à la main sur le site, souvent en
+  // plusieurs fois (15 000 + 85 000 pour 100 000) : les lignes du site remplacent la demande, qui est annulée,
+  // pour ne pas compter deux fois. Tant que la somme n'est pas atteinte (< 12 h), les morceaux attendent.
+  const remplaces: { d: any; parts: any[] }[] = [], tenus = new Set<any>();
+  const { data: echecs } = await sb.from("tg_deposit_lines").select("dep_id").eq("site_status", "error").is("cancelled_at", null)
+    .gte("created_at", new Date(Date.now() - 2 * DAY).toISOString());
+  const enEchec = new Set((echecs || []).map((l: any) => l.dep_id).filter(Boolean));
+  const ouverts = depots.filter((d: any) => enEchec.has(d.id) && !d.x && !d.mg && !pris.has(d.id))
+    .sort((p: any, q: any) => p.t - q.t);
+  for (const d of ouverts) {
+    const parts = miss.filter((x) => !tenus.has(x) && x.a === d.a && x.row.m < d.m && x.row.t >= d.t - 10 * 60000 && x.row.t - d.t < H12 &&
+      (!d.c || !x.c || norm(d.c) === norm(x.c))).sort((p, q) => p.row.t - q.row.t).slice(0, 12);
+    const sub = sousSomme(parts, d.m);
+    if (sub) { sub.forEach((x) => tenus.add(x)); remplaces.push({ d, parts: sub }); continue; }
+    if (Date.now() - d.t < H12) {
+      let s = 0;
+      for (const x of parts) if (s + x.row.m < d.m) { s += x.row.m; tenus.add(x); douteux.push(x); }
+    }
+  }
+  const attente = new Set(douteux);
+  for (let i = miss.length - 1; i >= 0; i--) if (attente.has(miss[i])) miss.splice(i, 1);
   if (!r.match.length && !miss.length) return { checked: r.n, valides: 0, ajoutes: 0, douteux: douteux.length, ignores: r.ign };
 
   const dep: Record<string, any> = {}, ver: Record<string, any> = {};
@@ -144,7 +165,19 @@ export async function autoImport(dry: boolean) {
     const j = dayKey(x.row.t);
     (dep[j] = dep[j] || {})[uid()] = { a: x.a, c: x.c, m: x.row.m, t: x.row.t, by: "o", mg: x.row.mg, n: "Site management (auto)" };
   }
+  const now = Date.now();
+  for (const { d, parts } of remplaces) {
+    const detail = parts.map((x) => fmt(x.row.m)).join(" + ");
+    (dep[d.day] = dep[d.day] || {})[d.id] = { x: 1, xt: now, xb: "o",
+      xr: `Payé à la main sur le site (${detail}) : remplacé par les lignes importées, pour ne pas compter deux fois` };
+  }
   if (!dry) {
+    for (const { d, parts } of remplaces) {
+      const detail = parts.map((x) => fmt(x.row.m)).join(" + ");
+      await sb.from("tg_deposit_lines").update({ cancelled_at: new Date(now).toISOString(), site_error: `Payé à la main (${detail}), remplacé par l'import du site` })
+        .eq("dep_id", d.id).is("cancelled_at", null);
+      await toOwner(`🔁 ${fmt(d.m)} – ${d.c || "?"} : demande non payée par AutoMob, payée à la main (${detail}). Comptée une seule fois.`, dry);
+    }
     for (const j in dep) { const { error: e } = await sb.rpc("srv_merge", { p_coll: "dep", p_doc: j, p_o: dep[j] }); if (e) throw e; }
     for (const j in ver) { const { error: e } = await sb.rpc("srv_merge", { p_coll: "ver", p_doc: j, p_o: ver[j] }); if (e) throw e; }
     if (miss.length) {
@@ -153,7 +186,19 @@ export async function autoImport(dry: boolean) {
         miss.slice(0, 10).map((x) => `• ${fmt(x.row.m)} – ${x.c || "?"} (${agN(x.a)})`).join("\n") + (miss.length > 10 ? `\n… et ${miss.length - 10} autre(s)` : ""), dry);
     }
   }
-  return { checked: r.n, valides: r.match.length, ajoutes: miss.length, douteux: douteux.length, ignores: r.ign };
+  return { checked: r.n, valides: r.match.length, ajoutes: miss.length, douteux: douteux.length, ignores: r.ign, remplaces: remplaces.length };
+}
+
+// Sous-ensemble de lignes (au plus 12) dont la somme fait exactement m, le plus court d'abord.
+function sousSomme(parts: any[], m: number): any[] | null {
+  const n = parts.length;
+  let best: any[] | null = null;
+  for (let mask = 1; mask < (1 << n); mask++) {
+    let s = 0; const pick: any[] = [];
+    for (let i = 0; i < n; i++) if (mask & (1 << i)) { s += parts[i].row.m; pick.push(parts[i]); }
+    if (s === m && pick.length >= 2 && (!best || pick.length < best.length)) best = pick;
+  }
+  return best;
 }
 
 // ---------- Santé d'AutoMob ----------
