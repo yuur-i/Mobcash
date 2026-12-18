@@ -14,7 +14,7 @@
   // Saisie directe en DA : plus de « m » (millions de centimes) au clavier.
   const lu = $derived({ v: Number(saisie || 0) });
   const verif = $derived(a && lu.v > 0 && type === 'dep' ? controle(a, caissier, lu.v, accord, note)
-    : { bloque: etat.clos[dayKey(Date.now())] ? (etat.role !== 'proprietaire' ? 'Journée clôturée par adem : saisie impossible aujourd’hui.' : note.trim().length < 3 ? 'Journée clôturée : écrivez le motif dans la note.' : '') : '' } as { bloque: string; accord?: string });
+    : { bloque: etat.clos[dayKey(Date.now())] ? (etat.role !== 'proprietaire' ? 'Journée clôturée par adem : saisie impossible aujourd’hui.' : note.trim().length < 3 ? 'Journée clôturée : écrivez le motif dans la note.' : '') : '' } as { bloque: string; accord?: string; info?: string });
   const sansCaissier = $derived(!!(a && a.nm && a.cash?.length && type === 'dep' && !caissier));
   const ok = $derived(!!agent && lu.v > 0 && !verif.bloque && !verif.accord && !sansCaissier && !envoi);
   const touche = (t: string) => {
@@ -94,12 +94,13 @@
 {#if type === 'r'}<label class="neg"><input type="checkbox" bind:checked={negatif} /> Correction en moins (baisse la dette)</label>{/if}
 {#if sansCaissier}<p class="alerte">Choisissez le caissier qui reçoit ce dépôt.</p>{/if}
 {#if verif.bloque}<p class="alerte">{verif.bloque}</p>{/if}
-{#if verif.accord}<p class="alerte">{verif.accord} <button class="btn secondaire" onclick={() => (accord = true)}>Accepter le dépassement</button></p>{/if}
+{#if verif.info}<p class="info-limite">{verif.info}</p>{/if}
 {#if erreur}<p class="alerte">{erreur}</p>{/if}
 <button class="btn principal valider" disabled={!ok} onclick={valider}>{envoi ? 'Envoi…' : 'Enregistrer'}</button>
 {#if fait}<p class="recu ok" role="status">{fait} <button class="lien" onclick={() => aller('journal')}>Voir le journal</button></p>{/if}
 
 <style>
+  .info-limite { margin: 8px 0; padding: 8px 12px; border-radius: 12px; background: var(--retard-doux); color: var(--encre); font-size: 13px; }
   .types { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 4px; }
   .champ { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 10px; font-size: 13px; }
   select { min-height: 48px; border-radius: var(--rayon); border: 1px solid var(--bord); background: var(--surface); padding: 0 12px; font-size: 16px; }

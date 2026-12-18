@@ -19,13 +19,13 @@
   const autres = $derived(k.actifs.filter(a => !k.route.stops.some((s: any) => s.id === a.id) && caissiersDe(a).length));
 
   // Ramassage par caissier : montant saisi ou proposé (sa dette), enregistré comme paiement du caissier.
-  let ouvert = $state(''), montant = $state(''), envoi = $state(false), msg = $state(''), erreur = $state('');
+  let ouvert = $state(''), montant = $state(''), note = $state(''), envoi = $state(false), msg = $state(''), erreur = $state('');
   const cle = (a: string, c: string) => a + '|' + c;
-  function ouvrir(a: string, c: string, d: number) { const x = cle(a, c); ouvert = ouvert === x ? '' : x; montant = d > 0 ? String(d) : ''; erreur = ''; }
+  function ouvrir(a: string, c: string, d: number) { const x = cle(a, c); ouvert = ouvert === x ? '' : x; montant = d > 0 ? String(d) : ''; note = ''; erreur = ''; }
   async function encaisser(ag: any, c: string) {
     const m = Math.round(Number(String(montant).replace(/\D/g, '')) || 0);
     if (m <= 0) { erreur = 'Montant ?'; return; }
-    envoi = true; erreur = await enregistrerRamassage(ag.id, c, m, 'Tournée'); envoi = false;
+    envoi = true; erreur = await enregistrerRamassage(ag.id, c, m, note.trim() ? 'Tournée · ' + note.trim() : 'Tournée'); envoi = false;
     if (erreur) return;
     msg = DA(m) + ' encaissé chez ' + c + ' (' + ag.n + ').'; ouvert = ''; montant = '';
     setTimeout(() => (msg = ''), 5000);
@@ -77,6 +77,7 @@
             <div class="form">
               <input inputmode="numeric" placeholder="Montant en DA" value={montant ? Number(montant).toLocaleString('fr-FR') : ''} oninput={e => (montant = e.currentTarget.value.replace(/\D/g, ''))} />
               {#if c.d > 0}<div class="props">{#each propositions(c.d) as v (v)}<button class="puce" aria-pressed={Number(montant) === v} onclick={() => (montant = String(v))}>{v === c.d ? 'Tout ' : ''}{DA(v)}</button>{/each}</div>{/if}
+              <input class="note-enc" placeholder="Note (facultatif) : qui a remis, où…" bind:value={note} />
               {#if erreur}<p class="rouge petit-txt">{erreur}</p>{/if}
               <button class="btn principal plein" disabled={envoi || !Number(montant)} onclick={() => encaisser(a, c.n)}>{envoi ? 'Enregistrement…' : 'Encaissé ' + (Number(montant) ? DA(Number(montant)) : '')}</button>
             </div>
@@ -86,7 +87,7 @@
     </ul>
   {/if}
 {/snippet}
-<p class="discret note">Dans l'app installée : bouton Démarrer / Terminer, suivi GPS pendant la tournée seulement, photo du reçu à chaque encaissement.</p>
+<p class="discret note">Dans l'app installée : bouton Démarrer / Terminer, suivi GPS pendant la tournée seulement. Preuve d'un encaissement : une note suffit, pas de photo.</p>
 
 <style>
   .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
@@ -102,6 +103,7 @@
   .ligne { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .nom { display: flex; flex-direction: column; min-width: 0; }
   .form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .form input.note-enc { font-size: 15px; font-weight: 400; text-align: start; }
   .form input { min-height: 48px; border-radius: 12px; border: 1px solid var(--bord); background: var(--surface); color: var(--encre); padding: 0 12px; font-size: 20px; font-weight: 700; text-align: end; }
   .props { display: flex; flex-wrap: wrap; gap: 6px; }
   .plein { width: 100%; }
