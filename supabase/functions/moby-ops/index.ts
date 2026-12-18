@@ -5,6 +5,9 @@
 //   ?cron=health  toutes les 5 min : AutoMob muet, batterie faible, paiements en attente, recharge du compte maître
 //                 détectée (site_master_moves, voir supabase/master-usdt.sql) -> message privé à adem.
 //   ?cron=errors  chaque soir : résumé des erreurs de Moby et d'AutoMob du jour (s'il y en a).
+//   ?cron=profit  chaque matin : profit de la veille par agent (Profit report du site lu par AutoMob, même calcul que
+//                 Moby > Rapports : commission créditée, ma part = commission × taux du caissier, 20 % par défaut).
+//                 Une seule fois par jour (tg_flags kind « profit ») ; relancé plus tard si AutoMob n'a pas répondu.
 //   &dry=1        calcule sans rien écrire ni envoyer.
 // Déploiement : connecteur Supabase (deploy_edge_function, verify_jwt false : la fonction vérifie la clé elle-même).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -196,6 +199,83 @@ export async function health(dry: boolean) {
   return out;
 }
 
+// ---------- Profit de la veille par agent ----------
+const ddmmyyyy = (j: string) => j.slice(8, 10) + "." + j.slice(5, 7) + "." + j.slice(0, 4);
+async function lireSite(action: string, params: unknown, maxMs = 50000) {
+  const { data, error } = await sb.from("site_requests").insert({ action, params }).select("id").single();
+  if (error) throw error;
+  const fin = Date.now() + maxMs;
+  while (Date.now() < fin) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const { data: q } = await sb.from("site_requests").select("status, result, error").eq("id", data.id).single();
+    if (q?.status === "done") return q.result;
+    if (q?.status === "error") throw new Error(q.error || "erreur AutoMob");
+  }
+  return null; // AutoMob n'a pas répondu à temps
+}
+
+export async function dailyProfit(dry: boolean, jour?: string) {
+  const j = jour || dayKey(Date.now() - DAY);
+  const flag = Number(j.replace(/-/g, ""));
+  if (!dry && !jour) {
+    const { data: deja } = await sb.from("tg_flags").select("kind").eq("kind", "profit").eq("chat_id", 0).eq("message_id", flag).maybeSingle();
+    if (deja) return { skipped: "déjà envoyé", jour: j };
+  }
+  const res: any = await lireSite("read", { path: "/en/admin/report/reportbyprofit", body: { date_from: ddmmyyyy(j), date_to: ddmmyyyy(j), fin_group: [173147], kassa: [], showTotal: false } });
+  if (!res) return { skipped: "AutoMob n'a pas répondu, nouvel essai au prochain passage", jour: j };
+  const rows = Array.isArray(res?.data) ? res.data : [];
+
+  // Même regroupement que Moby (site.svelte.ts demanderProfit) : une ligne par caissier.
+  const par = new Map<string, { n: string; depIn: number; depOut: number; com: number }>();
+  for (const r of rows) {
+    if (Number(r.rowTypeId) !== 0) continue;
+    const n = String(r.name || "").replace(/\s*\([^)]*\)\s*$/, "");
+    const o = par.get(n) || { n, depIn: 0, depOut: 0, com: 0 };
+    o.depIn += Number(r.sumDepIn) || 0; o.depOut += Number(r.sumDepOut) || 0; o.com += Number(r.itogoNachislAgent) || 0;
+    par.set(n, o);
+  }
+
+  // Caissier du site -> agent de Moby (mêmes liaisons que l'import automatique).
+  const D = await docs(["agents", "own"]);
+  const cfg = D.own?.cfg || {}, ag = D.agents || {};
+  const agents = Object.keys(ag).map((id) => ({ ...ag[id], id }));
+  const { data: ep } = await sb.from("site_epos").select("cashdesk_id, name, is_master");
+  const epos = (ep || []).filter((e: any) => !e.is_master).map((e: any) => ({ n: e.name, id: Number(e.cashdesk_id) }));
+  const { data: sm } = await sb.from("tg_site_map").select("cashier, cashdesk_id");
+  const carte = (sm || []).map((m: any) => ({ cashier: m.cashier, id: Number(m.cashdesk_id) }));
+  const hints: Record<string, [string, string]> = {};
+  const map: Record<string, string> = {};
+  for (const a of agents) for (const k in (a.ep || {})) map[k] = a.id;
+  const taux = cfg.taux || {};
+  const groupes = new Map<string, { nom: string; depIn: number; depOut: number; com: number; part: number; n: number }>();
+  for (const x of par.values()) {
+    if (!x.depIn && !x.depOut && !x.com) continue;
+    const key = C.eposKey(x.n);
+    let a = map[key];
+    if (!a) { const e = epos.find((y: any) => C.eposKey(y.n) === key); a = relier(e ? e.n : x.n, epos, carte, agents, hints)?.a || ""; }
+    const court = x.n.replace(/^.*? - /, ""), t = Number(taux[court]);
+    const part = Math.round(x.com * (t >= 1 && t <= 100 ? t : 20) / 100);
+    const g = groupes.get(a) || { nom: a ? (ag[a]?.n || "?") : "Sans agent dans Moby", depIn: 0, depOut: 0, com: 0, part: 0, n: 0 };
+    g.depIn += x.depIn; g.depOut += x.depOut; g.com += x.com; g.part += part; g.n++;
+    groupes.set(a, g);
+  }
+  const liste = [...groupes.values()].sort((a, b) => b.part - a.part);
+  const tot = liste.reduce((s, g) => ({ depIn: s.depIn + g.depIn, depOut: s.depOut + g.depOut, com: s.com + g.com, part: s.part + g.part }), { depIn: 0, depOut: 0, com: 0, part: 0 });
+  const jj = j.slice(8, 10) + "/" + j.slice(5, 7);
+  const text = !liste.length ? `📊 Profit du ${jj} : aucune activité des caissiers ce jour-là.` :
+    `📊 Profit du ${jj} par agent\nMa part : ${fmt(tot.part)} · commission ${fmt(tot.com)} · dépôts ${fmt(tot.depIn)} · retraits ${fmt(tot.depOut)}\n\n` +
+    liste.slice(0, 25).map((g) => `• ${g.nom} : ma part ${fmt(g.part)} (commission ${fmt(g.com)}, dépôts ${fmt(g.depIn)}, retraits ${fmt(g.depOut)}, ${g.n} caissier${g.n > 1 ? "s" : ""})`).join("\n") +
+    (liste.length > 25 ? `\n… et ${liste.length - 25} autre(s)` : "") + "\n\nDétail par caissier : Moby > Plus > Rapports.";
+  if (!dry) {
+    if (!jour) {
+      const { error } = await sb.from("tg_flags").insert({ kind: "profit", chat_id: 0, message_id: flag });
+      if (error) return { skipped: "déjà envoyé", jour: j };
+    }
+    await toOwner(text, false);
+  }
+  return { jour: j, agents: liste.length, text };
+}
+
 // ---------- Résumé des erreurs ----------
 export async function errorDigest(dry: boolean) {
   const { data } = await sb.from("app_errors").select("src, msg, n, last_at").eq("day", dayKey(Date.now())).order("n", { ascending: false }).limit(15);
@@ -215,7 +295,10 @@ Deno.serve(async (req) => {
   if (!cron || !key || req.headers.get("x-cron-key") !== key) return new Response("forbidden", { status: 403 });
   const dry = url.searchParams.get("dry") === "1";
   try {
-    const out = cron === "import" ? await autoImport(dry) : cron === "health" ? await health(dry) : cron === "errors" ? await errorDigest(dry) : null;
+    const jour = url.searchParams.get("day") || undefined;
+    if (jour && !/^\d{4}-\d{2}-\d{2}$/.test(jour)) return new Response("bad day", { status: 400 });
+    const out = cron === "import" ? await autoImport(dry) : cron === "health" ? await health(dry) : cron === "errors" ? await errorDigest(dry)
+      : cron === "profit" ? await dailyProfit(dry, jour) : null;
     return Response.json({ ok: out !== null, out });
   } catch (e) {
     console.error(e);

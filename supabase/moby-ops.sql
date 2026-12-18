@@ -184,6 +184,8 @@ begin
   perform cron.schedule('moby-ops-import', '*/10 * * * *', format(cmd, base || 'import'));
   perform cron.schedule('moby-ops-health', '*/5 * * * *', format(cmd, base || 'health'));
   perform cron.schedule('moby-ops-errors', '5 20 * * *', format(cmd, base || 'errors'));
+  -- Profit de la veille par agent : 8 h 15 à Alger, nouvel essai à 9 h 15 et 11 h 15 si AutoMob n'a pas répondu.
+  perform cron.schedule('moby-ops-profit', '15 7,8,10 * * *', format(cmd, base || 'profit'));
 end $$;
 
 -- ---------- 6. Notifications instantanées (Moby, sans Firebase) ----------
