@@ -44,7 +44,7 @@ function restaurer(id?: string): boolean {
     appliquer(); return true;
   } catch (e) { return false; }
 }
-function oublier() { localStorage.removeItem(COPIE); localStorage.removeItem('moby-site'); localStorage.removeItem('moby-rapports'); }
+function oublier() { localStorage.removeItem(COPIE); localStorage.removeItem('moby-site'); localStorage.removeItem('moby-rapports'); localStorage.removeItem('moby-gerant'); }
 
 export async function connecter(email: string, mdp: string) {
   live.erreur = '';
@@ -74,10 +74,12 @@ async function apresConnexion(depuisCopie = false) {
   const w = await sb!.rpc('whoami');
   if (depuisCopie && w.error && horsLigne(w.error)) { live.enLigne = false; ecouter(); return; } // hors ligne : on garde la copie
   if (w.error || !w.data) { oublier(); live.erreur = w.error ? 'Base injoignable. Vérifiez Internet.' : 'Ce compte n’a pas d’accès à Moby.'; live.mode = 'connexion'; return; }
-  etat.role = w.data.role === 'owner' ? 'proprietaire' : 'operateur';
+  etat.role = w.data.role === 'owner' ? 'proprietaire' : w.data.role === 'ger' ? 'gerant' : 'operateur';
   etat.perms = w.data.perms || {};
   etat.permPay = etat.role === 'proprietaire' || !!etat.perms.pay;
   live.login = String(w.data.login || '').split('@')[0];
+  // Gérant (Sam) : il ne lit aucune table, son écran a ses propres fonctions (lib/gerant.svelte.ts).
+  if (etat.role === 'gerant') { live.charge = false; live.mode = 'pret'; return; }
   try { moi = (await sb!.auth.getSession()).data.session?.user?.id || ''; } catch (e) { /* sans identifiant : pas de copie */ }
   if (!depuisCopie) {
     live.mode = 'pret'; live.charge = true;
@@ -102,6 +104,15 @@ async function ecouter() {
   if (etat.role !== 'proprietaire') { await vueOperateur(); setInterval(vueOperateur, 60000); }
 }
 
+/** Crée un compte de connexion sans toucher à la session d'adem (client temporaire, rien n'est gardé). */
+export async function creerCompte(email: string, mdp: string): Promise<{ id: string; err: string }> {
+  const tmp = createClient(URL, KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'moby-tmp' } });
+  let r: any; try { r = await tmp.auth.signUp({ email, password: mdp }); } catch (e) { r = { error: e }; }
+  if (r.error || !r.data?.user) return { id: '', err: horsLigne(r.error) ? 'Pas de connexion Internet.' : /registered|exists/i.test(r.error?.message || '') ? 'Un compte existe déjà avec cet e-mail.' : 'Compte refusé : ' + (r.error?.message || 'réessayez.') };
+  if (r.data.user.identities && !r.data.user.identities.length) return { id: '', err: 'Un compte existe déjà avec cet e-mail.' };
+  return { id: r.data.user.id, err: '' };
+}
+
 export async function deconnecter() {
   oublier();
   await arreterNotif();
@@ -120,7 +131,7 @@ function prendre(rows: any[]) {
 
 /* Recharge ce qui a changé depuis la dernière lecture (par pages de 1000). */
 export async function tirer() {
-  if (live.mode !== 'pret') return;
+  if (live.mode !== 'pret' || etat.role === 'gerant') return;
   await viderFile();
   try {
     const depuis = dernier; let de = 0;

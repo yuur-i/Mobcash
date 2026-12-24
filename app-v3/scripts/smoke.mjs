@@ -61,10 +61,28 @@ for (const role of ['proprietaire', 'operateur']) {
     vus++;
   }
 }
+// Écran du gérant (Sam) : envoyer un dépôt, ramasser, historique, compte.
+await page.evaluate(() => { location.hash = '#/accueil'; });
+await page.getByRole('button', { name: /Changer de rôle/ }).click();
+await page.getByRole('button', { name: /Nadir06/ }).click();
+await page.getByRole('button', { name: '50 000 DA', exact: true }).click();
+await page.getByRole('button', { name: /^Envoyer 50/ }).click();
+await page.getByRole('button', { name: /^Confirmer/ }).click();
+await page.getByText(/envoyés à Nadir06/).waitFor({ timeout: 5000 });
+await page.getByRole('button', { name: /Lina Bet/ }).first().click();
+await page.getByRole('tab', { name: 'Ramasser' }).click();
+await page.getByRole('button', { name: /^Ramassé/ }).click();
+await page.getByText(/ramassés chez Lina Bet/).waitFor({ timeout: 5000 });
+for (const n of ['Historique', 'Compte']) {
+  await page.getByRole('button', { name: n, exact: true }).click();
+  await page.waitForTimeout(200);
+  if ((await page.locator('main').innerText()).trim().length < 10) erreurs.push('gérant ' + n + ' : écran vide');
+  vus++;
+}
 await nav.close();
 serveur.close();
 if (erreurs.length) {
   console.error(`✘ ${erreurs.length} erreur(s) sur ${vus} écrans :\n` + erreurs.join('\n'));
   process.exit(1);
 }
-console.log(`✓ ${vus} écrans ouverts sans erreur (adem et Salim, mode démo)`);
+console.log(`✓ ${vus} écrans ouverts sans erreur (adem, Salim et un gérant, mode démo)`);
