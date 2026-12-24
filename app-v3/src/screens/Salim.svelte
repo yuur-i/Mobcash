@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Contrôle de l'encaisseur (Salim) par le propriétaire : bilan par période, espèces en main, remise reçue, validations, détail.
+  // Contrôle des encaisseurs (Salim, et les gérants comme Sam qui ramassent eux-mêmes) par le propriétaire : bilan par période, espèces en main, remise reçue, validations, détail.
   import * as C from '../lib/core';
   import { calcul, etat } from '../lib/etat.svelte';
   import { live, ecrire, uid } from '../lib/live.svelte';
@@ -8,7 +8,18 @@
   import LigneOp from '../components/LigneOp.svelte';
 
   const k = $derived(calcul());
-  const col = $derived(etat.reglages.colName || 'Salim');
+  const principal = $derived(etat.reglages.colName || 'Salim');
+  // Un gérant apparaît ici dès son premier ramassage ou dépôt envoyé par lui-même.
+  const cle = (x: any) => String(x || '').trim().toLowerCase();
+  const encaisseurs = $derived.by(() => {
+    const m = new Map<string, string>([[cle(principal), principal]]);
+    for (const n of Object.keys(k.tresor.held || {})) if (n && !m.has(cle(n))) m.set(cle(n), n);
+    for (const d of etat.depots) if (d.by === 'g') { const n = nom(d.a); if (!m.has(cle(n))) m.set(cle(n), n); }
+    return [...m.values()];
+  });
+  let choisi = $state('');
+  const col = $derived(choisi || principal);
+  const estPrincipal = $derived(cle(col) === cle(principal));
   const PERIODES = [['jour', "Aujourd'hui"], ['7', '7 jours'], ['mois', 'Ce mois']] as const;
   let periode = $state<'jour' | '7' | 'mois'>('jour');
   const t0 = new Date().setHours(0, 0, 0, 0);
@@ -16,12 +27,12 @@
   const b = $derived(C.collectorDay(col, etat.paiements, etat.tresorerie, debut, Date.now() + 1));
   const especes = $derived(k.tresor.held?.[col] || 0);
   const nom = (id: string) => etat.agents.find(a => a.id === id)?.n || '?';
-  const estCol = (x: any) => String(x || '').trim().toLowerCase() === col.trim().toLowerCase();
-  // Tout ce que Salim a fait sur la période : encaissements, dépenses, remises, dépôts qu'il a saisis.
+  const estCol = (x: any) => cle(x) === cle(col);
+  // Tout ce que l'encaisseur a fait sur la période : encaissements, dépenses, remises, dépôts qu'il a saisis.
   const ops = $derived([
-    ...etat.paiements.filter(o => estCol(o.col) || o.by === 's'),
+    ...etat.paiements.filter(o => estCol(o.col) || (estPrincipal && o.by === 's')),
     ...etat.tresorerie.filter(o => estCol(o.col)),
-    ...etat.depots.filter(o => o.by === 's')
+    ...etat.depots.filter(o => (estPrincipal ? o.by === 's' : o.by === 'g' && estCol(nom(o.a))))
   ].filter(o => o.t >= debut).sort((x, y) => y.t - x.t));
   const aValider = $derived(k.aValider);
 
@@ -49,6 +60,7 @@
 {#if etat.role !== 'proprietaire'}
   <p class="discret">Réservé au propriétaire.</p>
 {:else}
+  {#if encaisseurs.length > 1}<div class="periodes">{#each encaisseurs as n (n)}<button class="puce" aria-pressed={col === n} onclick={() => { choisi = n; remise = ''; confirmer = false; msg = ''; }}>{n}</button>{/each}</div>{/if}
   <div class="periodes">{#each PERIODES as [v, t]}<button class="puce" aria-pressed={periode === v} onclick={() => (periode = v)}>{t}</button>{/each}</div>
 
   <section class="kpis">

@@ -25,6 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sh v3/db/test/run.sh
+      - run: sh tests/db/gerant.sh
   app-v3:
     runs-on: ubuntu-latest
     defaults:

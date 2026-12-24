@@ -23,6 +23,7 @@
   import ClotureJour from './screens/ClotureJour.svelte';
   import Audit from './screens/Audit.svelte';
   import Agent from './screens/Agent.svelte';
+  import Gerant from './screens/Gerant.svelte';
   import { installer as journalErreurs } from './lib/erreurs';
   import { lireAutoMob } from './lib/automob.svelte';
   import { auto as importAuto } from './lib/rapprochement';
@@ -37,12 +38,12 @@
 
   onMount(() => { journalErreurs(); demarrer(); });
   // Après une connexion faite depuis l'écran de connexion.
-  $effect(() => { if (live.mode === 'pret' && !lance) { lance = true; viderDemo(); lireEtat(); lireHistorique(30).then(importAuto); setInterval(lireEtat, 30000); setInterval(() => lireHistorique(30).then(importAuto), 300000); setTimeout(prechargerRapports, 4000); setInterval(prechargerRapports, 600000); if (peutPayer()) { lireAutoMob(); setInterval(lireAutoMob, 60000); } } });
+  $effect(() => { if (live.mode === 'pret' && !lance && etat.role !== 'gerant') { lance = true; viderDemo(); lireEtat(); lireHistorique(30).then(importAuto); setInterval(lireEtat, 30000); setInterval(() => lireHistorique(30).then(importAuto), 300000); setTimeout(prechargerRapports, 4000); setInterval(prechargerRapports, 600000); if (peutPayer()) { lireAutoMob(); setInterval(lireAutoMob, 60000); } } });
   let lance = false;
 
   appliquer();
   const page = $derived(!route.page || (route.page === 'payer' && !peutPayer()) || (route.page === 'site' && etat.role !== 'proprietaire') ? 'accueil' : route.page);
-  const titres: Record<string, string> = { accueil: 'Moby', site: 'Site', payer: 'Payer', dettes: 'Dettes', journal: 'Journal', plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse', rapports: 'Rapports', reglages: 'Réglages', import: 'Import', automob: 'AutoMob', erreurs: 'Journal des erreurs', cloture: 'Clôture du mois', jour: 'Clôture du jour', audit: 'Journal des modifications', agent: 'Fiche agent', salim: 'Contrôle de ' + (etat.reglages.colName || 'Salim') };
+  const titres: Record<string, string> = { accueil: 'Moby', site: 'Site', payer: 'Payer', dettes: 'Dettes', journal: 'Journal', plus: 'Plus', saisie: 'Saisie manuelle', tournee: 'Tournée', caisse: 'Caisse', rapports: 'Rapports', reglages: 'Réglages', import: 'Import', automob: 'AutoMob', erreurs: 'Journal des erreurs', cloture: 'Clôture du mois', jour: 'Clôture du jour', audit: 'Journal des modifications', agent: 'Fiche agent', salim: 'Encaisseurs' };
   // Balayer à gauche ou à droite passe à l'onglet voisin (même ordre que la barre du bas).
   let depart: { x: number; y: number; t: number } | null = null;
   let sens = $state(0);
@@ -121,6 +122,8 @@
 
 {#if live.mode === 'demarrage' || live.mode === 'connexion' || live.mode === 'code'}
   <Connexion />
+{:else if etat.role === 'gerant'}
+  <Gerant />
 {:else}
 {#if live.mode === 'demo'}<div class="maquette">Démo · données d'exemple, rien n'est envoyé</div>{/if}
 {#if live.perdu}<button class="maquette" onclick={() => (live.perdu = 0)}>{live.perdu} paiement(s) saisi(s) hors ligne il y a plus de 2 h : non envoyé(s) au site. Vérifiez dans Payer, puis « Re-payer ». (toucher pour fermer)</button>{/if}
@@ -137,7 +140,7 @@
     <h1>{titres[page] || 'Moby'}</h1>
   </div>
   {#if live.mode === 'demo'}
-    <button class="puce" onclick={() => (etat.role = etat.role === 'proprietaire' ? 'operateur' : 'proprietaire')} aria-label="Changer de rôle (démo)">
+    <button class="puce" onclick={() => (etat.role = etat.role === 'proprietaire' ? 'operateur' : 'gerant')} aria-label="Changer de rôle (démo)">
       Vue : {etat.role === 'proprietaire' ? 'adem' : 'Salim'}
     </button>
   {:else if live.charge}<span class="discret">Chargement…</span>{/if}
