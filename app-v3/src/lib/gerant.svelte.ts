@@ -81,6 +81,6 @@ export async function annuler(id: string): Promise<string> {
 function exemple(): Vue {
   const a = etat.agents.find(x => x.id === 'a1')!, col = a.n;
   const dep = etat.depots.filter(d => d.a === 'a1').map(d => ({ ...d })), pay = etat.paiements.filter(p => p.a === 'a1').map(p => ({ ...p }));
-  return { agent: { ...a, lim: 1200000 }, droits: { pay: 1, enc: 1, max: 100000, jour: 300000, col }, jour: C.dayKey(Date.now()), clos: false, utilise: 0, dette: C.calcAgent(a, dep, pay, Date.now()).debt, en_main: 40000,
+  return { agent: { ...a, lim: 1200000 }, droits: { pay: 1, enc: 1, max: 500000, jour: 1000000, col }, jour: C.dayKey(Date.now()), clos: false, utilise: 0, dette: C.calcAgent(a, dep, pay, Date.now()).debt, en_main: 40000,
     connecte: true, soldes: { 'Nadir06': 18500, 'Lina Bet': 7200 }, dep, pay, remises: [], site: {} };
 }

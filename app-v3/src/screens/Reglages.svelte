@@ -23,7 +23,7 @@
   const PERMS: [string, string][] = [['pay', 'Payer les caissiers sur le site (argent réel)'], ['enc', 'Encaisser en tournée (ramassage, carburant)'], ['det', 'Voir les dettes et les relevés'], ['val', 'Valider les dépôts'], ['ann', 'Annuler ses propres dépôts non validés'], ['rel', 'Envoyer un relevé à un agent'], ['rep', 'Voir les rapports']];
   let ops = $state<{ uid: string; login: string; perms: Record<string, any> }[]>([]);
   onMount(async () => {
-    if (live.mode !== 'pret') { gers = [{ uid: 'demo-g', login: 'nadir', perms: { a: 'a1', col: 'Nadir Cash', pay: 1, enc: 1, max: 100000, jour: 300000 } }]; ops = [{ uid: 'demo', login: 'salim', perms: { pay: 1, enc: 1, det: 0, val: 0 } }]; return; }
+    if (live.mode !== 'pret') { gers = [{ uid: 'demo-g', login: 'nadir', perms: { a: 'a1', col: 'Nadir Cash', pay: 1, enc: 1, max: 500000, jour: 1000000 } }]; ops = [{ uid: 'demo', login: 'salim', perms: { pay: 1, enc: 1, det: 0, val: 0 } }]; return; }
     const r = await client().from('members').select('uid,login,perms,role');
     if (!r.error) ops = (r.data || []).filter((m: any) => m.role === 'op').map((m: any) => ({ uid: m.uid, login: m.login, perms: m.perms || {} }));
     if (!r.error) gers = (r.data || []).filter((m: any) => m.role === 'ger').map((m: any) => ({ uid: m.uid, login: m.login, perms: m.perms || {} }));
@@ -31,7 +31,7 @@
   // Accès des gérants (Sam…) : chacun ne voit que ses caissiers, envoie des dépôts dans ses plafonds et note ses ramassages (set_gerant).
   type Ger = { uid: string; login: string; perms: Record<string, any> };
   let gers = $state<Ger[]>([]), retrait = $state(''), nouveau = $state(false), occupe = $state(false), gerMsg = $state('');
-  let ng = $state({ a: '', email: '', mdp: '', max: '100000', jour: '300000' });
+  let ng = $state({ a: '', email: '', mdp: '', max: '500000', jour: '1000000' });
   const libres = $derived(k.A.filter(a => !a.off && C.eposKey(a.n) !== C.eposKey(etat.reglages.colName) && !gers.some(g => g.perms.a === a.id)));
   const nomAgent = (id: string) => etat.agents.find(a => a.id === id)?.n || 'Gérant';
   async function reglerGerant(g: Ger, patch: Record<string, any>) {
@@ -62,7 +62,7 @@
     }
     gers = [...gers, { uid: id, login: email, perms }];
     gerMsg = 'Accès créé pour ' + nomAgent(ng.a) + '. Donnez-lui l’adresse ' + location.origin + location.pathname + ' (ou l’app Moby), cet e-mail et ce mot de passe.';
-    ng = { a: '', email: '', mdp: '', max: '100000', jour: '300000' }; nouveau = false; occupe = false;
+    ng = { a: '', email: '', mdp: '', max: '500000', jour: '1000000' }; nouveau = false; occupe = false;
   }
   async function droit(o: { uid: string; login: string; perms: Record<string, any> }, k: string, v: boolean) {
     const perms = { ...o.perms, [k]: v ? 1 : 0 };

@@ -51,7 +51,7 @@
     const n = new Map<number, number>();
     for (const d of v.dep) if (!d.x && d.c === c && d.m >= 1000) n.set(d.m, (n.get(d.m) || 0) + 1);
     const h = [...n].sort((x, y) => y[1] - x[1]).slice(0, 3).map(x => x[0]);
-    return [...new Set([...h, 20000, 30000, 50000, 100000])].filter(x => x <= k.possible).slice(0, 6);
+    return [...new Set([...h, 20000, 50000, 100000, 200000, 300000, 500000])].filter(x => x <= k.possible).slice(0, 6);
   });
 
   async function go() {
