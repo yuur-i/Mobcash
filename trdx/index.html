@@ -209,7 +209,7 @@ main.quiet .view,main.quiet .stag>*,main.quiet .bars i{animation:none!important}
    Données : 1 appel rpc trdx_app (tout), rafraîchi léger (2 jours) toutes les 30 s.
    Lecture seule sur TRDX. Écritures : remises, téléphones, réglages, prix des dépôts USDT.
    ===================================================================== */
-const VERSION = '2.11.0';
+const VERSION = '2.12.0';
 const SB_URL = 'https://cwghajmsadjtibdqjxmr.supabase.co';
 const SB_KEY = 'sb_publishable_A43gJS9XLESpkt2er91z1Q_Xmgnmk5e';
 const TZ = 'Africa/Algiers';
@@ -257,7 +257,15 @@ const initials = (s) => String(s || '?').trim().split(/\s+/).slice(0, 2).map(w =
 const acc = (id) => S.d.accounts.find(a => a.id === id);
 const accLabel = (id) => { const a = acc(id); return a ? `${esc(a.holder)}${nc(a.comment)}` : (id ? '#' + id : '–'); };
 const accByNumber = (n) => S.d.accounts.find(a => a.number === n);
-const phoneFor = (number) => S.d.phones.find(p => p.account_number === number);
+// un téléphone mysuperclick peut porter plusieurs comptes BaridiMob : le clicker ne lit que le compte ouvert.
+// Pour un autre compte du même téléphone, on renvoie le téléphone avec le dernier solde relevé de ce compte (« en veille »).
+const phoneFor = (number) => {
+  const p = S.d.phones.find(x => x.account_number === number); if (p) return p;
+  const q = S.d.phones.find(x => (x.accounts || []).some(a => a.account === number)); if (!q) return undefined;
+  const a = q.accounts.find(x => x.account === number);
+  return { ...q, account_number: number, balance: a.balance, balance_at: a.balance_at, veille: true };
+};
+const autresComptes = (p) => (p.accounts || []).filter(a => a.account !== p.account_number);
 const stLabel = (s) => s === 'success' ? 'Réussie' : s === 'failed' ? 'Échouée' : s === 'cancel' ? 'Annulée' : s === 'new' ? 'Nouvelle' : WORK.includes(s) ? 'En cours' : s;
 const stBadge = (s) => s === 'success' ? 'ok' : (s === 'failed' || s === 'cancel') ? 'bad' : s === 'new' ? 'acc' : 'info';
 const amtOf = (o) => Number(o.real_dzd ?? o.initial_dzd ?? 0);
@@ -379,6 +387,7 @@ function dayStats0(key) {
 }
 function phoneState(p, muet = Number((S.d.reglages || {}).alerte_muet_min || 20)) {
   if (!p) return { cls: '', dot: '', txt: 'pas de téléphone relié' };
+  if (p.veille) return { cls: '', dot: '', txt: `en veille sur ${p.name || 'le téléphone'}${p.balance_at ? ' · relevé ' + dd(p.balance_at) + ' ' + hm(p.balance_at) : ''}` };
   if (p.error) return { cls: 'badc', dot: 'bad', txt: p.error };
   if (p.running === false) return { cls: 'badc', dot: 'bad', txt: 'clicker arrêté' };
   if (p.balance_at && Date.now() - new Date(p.balance_at) > muet * 60000) return { cls: 'warnc', dot: 'warn', txt: 'rien relevé depuis ' + hm(p.balance_at) };
@@ -955,7 +964,7 @@ const vRow = (v) => `<div class="row tap" data-act="v:${v.msg_id}"><div class="a
 function cptView() {
   const mr = S.d.mes_reglages || {}, hi = Number(mr.baridi_haut || 0), lo = Number(mr.baridi_bas || 0);
   const rows = [...S.d.accounts].sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
-  const tot = S.d.phones.reduce((x, p) => { const a = accByNumber(p.account_number); return x + (a && a.status === 'active' && p.balance != null ? Number(p.balance) : 0); }, 0);
+  const tot = S.d.accounts.reduce((x, a) => { const p = phoneFor(a.number); return x + (a.status === 'active' && p && p.balance != null ? Number(p.balance) : 0); }, 0);
   return `<div class="stag">
   <div class="card hero"><div class="lbl">Total sur mes comptes actifs</div><div class="big num">${da(tot)}</div>
     <div class="mut">${S.d.phones.filter(p => phoneState(p).dot === 'ok').length}/${S.d.phones.length} clickers en marche</div></div>
@@ -1076,7 +1085,7 @@ function versSheet(msg) {
 function phonesSheet() {
   const own = isOwner();
   sheet(`<h3>Téléphones BaridiMob</h3><div class="mut">mysuperclick · lecture seule</div>`, `
-    <div class="card list" style="margin-top:6px">${S.d.phones.length ? S.d.phones.map(p => { const ps = phoneState(p), a = accByNumber(p.account_number); return `<div class="row tap" data-act="phone:${p.id}"><div class="av ic">📱</div><div class="m"><div class="t">${esc(p.name || 'Téléphone')}${a ? ` <span class="mut">· ${esc(a.holder)}</span>` : ''}</div><div class="s"><span class="dot ${ps.dot}" style="display:inline-block;margin-right:5px"></span>${esc(ps.txt)}${p.balance != null ? ' · ' + da(p.balance) : ''}</div></div><div class="e">${btnLancer(p)}</div><span class="chev">›</span></div>`; }).join('') : empty('📱', 'Aucun téléphone relié')}</div>
+    <div class="card list" style="margin-top:6px">${S.d.phones.length ? S.d.phones.map(p => { const ps = phoneState(p), a = accByNumber(p.account_number); return `<div class="row tap" data-act="phone:${p.id}"><div class="av ic">📱</div><div class="m"><div class="t">${esc(p.name || 'Téléphone')}${a ? ` <span class="mut">· ${esc(a.holder)}</span>` : ''}</div><div class="s"><span class="dot ${ps.dot}" style="display:inline-block;margin-right:5px"></span>${esc(ps.txt)}${p.balance != null ? ' · ' + da(p.balance) : ''}</div></div><div class="e">${btnLancer(p)}</div><span class="chev">›</span></div>${autresComptes(p).map(x => { const b = accByNumber(x.account); return `<div class="row tap sub" ${b ? `data-acc="${b.id}"` : `data-act="phone:${p.id}"`} style="padding-left:28px"><div class="av ic">↳</div><div class="m"><div class="t">${b ? esc(b.holder) + `<span class="mut">${nc(b.comment)}</span>` : esc(x.account)}</div><div class="s">même téléphone · en veille${x.balance != null ? ' · ' + da(x.balance) : ''}${x.balance_at ? ' · relevé ' + dd(x.balance_at) : ''}</div></div><span class="chev">›</span></div>`; }).join('')}`; }).join('') : empty('📱', 'Aucun téléphone relié')}</div>
     ${own ? `<div class="card"><div class="lbl">Ajouter un téléphone</div>
       <label class="f">Lien de partage mysuperclick</label><input id="plink" placeholder="https://mysuperclick.com/s/…" autocomplete="off">
       <label class="f">Code du lien</label><input id="pcode" type="password" autocomplete="new-password" placeholder="mot de passe du lien">
@@ -1089,7 +1098,7 @@ function phonesSheet() {
       padd.disabled = true;
       const { error } = await sb.from('trdx_phones').insert({ share_token: m[1], password: $('#pcode', bg).value || null });
       padd.disabled = false;
-      if (error) return toast('Erreur : ' + (error.code === '23505' ? 'lien déjà ajouté' : error.message));
+      if (error) return toast('Erreur : ' + (error.code === '23505' ? 'ce lien est déjà dans la liste (même téléphone : ses autres comptes BaridiMob s\'affichent sous lui)' : error.message));
       toast('Téléphone ajouté, vérification…'); await sb.rpc('trdx_check_now'); close(); setTimeout(() => load(true), 6000);
     };
     const pcheck = $('#pcheck', bg); if (pcheck) pcheck.onclick = async () => { const r = await sb.rpc('trdx_check_now'); toast(r.error ? 'Erreur : ' + r.error.message : 'Vérification lancée'); setTimeout(() => load(true), 6000); };
@@ -1103,6 +1112,7 @@ function phoneSheet(id) {
       ${lienPhone(p) ? `<div style="margin-top:12px">${btnLancer(p, 'full')}</div>` : ''}</div>
     <div class="card">${kv('Clicker', `<span class="${ps.cls}">${p.running ? 'en marche' : p.running === false ? 'arrêté' : '–'}</span>`)}${kv('Dernière vérification', p.checked_at ? ago(p.checked_at) : '–')}
       <div class="kv tap" ${a ? `data-acc="${a.id}"` : ''}><span>Compte</span><span>${a ? `${esc(a.holder)}${nc(a.comment)} ›` : esc(p.account_number || 'inconnu')}</span></div>${p.error ? kv('Erreur', `<span class="badc">${esc(p.error)}</span>`) : ''}</div>
+    ${autresComptes(p).length ? sec('Autres comptes sur ce téléphone') + `<div class="card list">${autresComptes(p).map(x => { const b = accByNumber(x.account); return `<div class="row tap" ${b ? `data-acc="${b.id}"` : ''}><div class="m"><div class="t">${b ? esc(b.holder) + `<span class="mut">${nc(b.comment)}</span>` : esc(x.account)}</div><div class="s">en veille · le clicker ne lit que le compte ouvert${x.balance_at ? ' · relevé ' + dd(x.balance_at) + ' ' + hm(x.balance_at) : ''}</div></div><div class="e"><div class="amt num">${x.balance != null ? da(x.balance) : '–'}</div></div></div>`; }).join('')}</div>` : ''}
     ${own ? `<div class="card"><label class="f" style="margin-top:0">Nom du téléphone</label><input id="pname" value="${esc(p.name || '')}" placeholder="ex. phone 11">
       <div class="btns"><button class="btn s" id="psave">Renommer</button><button class="btn d" id="pdel">Retirer</button></div></div>` : ''}`,
   (bg, close) => {
@@ -1320,7 +1330,7 @@ function bindView() {
     padd.disabled = true;
     const { error } = await sb.from('trdx_phones').insert({ share_token: m[1], password: $('#pcode').value || null });
     padd.disabled = false;
-    if (error) return toast('Erreur : ' + (error.code === '23505' ? 'lien déjà ajouté' : error.message));
+    if (error) return toast('Erreur : ' + (error.code === '23505' ? 'ce lien est déjà dans la liste (même téléphone : ses autres comptes BaridiMob s\'affichent sous lui)' : error.message));
     toast('Téléphone ajouté, vérification…'); await sb.rpc('trdx_check_now'); setTimeout(() => load(true), 6000);
   };
   const pcheck = $('#pcheck'); if (pcheck) pcheck.onclick = async () => { const r = await sb.rpc('trdx_check_now'); toast(r.error ? 'Erreur : ' + r.error.message : 'Vérification lancée'); setTimeout(() => load(true), 6000); };
