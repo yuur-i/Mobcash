@@ -88,7 +88,10 @@ export async function autoImport(dry: boolean) {
   const ag = D.agents || {};
   const agents = Object.keys(ag).map((id) => ({ ...ag[id], id }));
   const supprime = (id: string) => !!(ag[id] && ag[id].del);
-  const depots = C.flat(D.dep || {}).filter((d: any) => !supprime(d.a));
+  const tous = C.flat(D.dep || {});
+  const depots = tous.filter((d: any) => !supprime(d.a));
+  // Lignes du site déjà enregistrées, même annulées ou sur une fiche supprimée : jamais ajoutées une 2e fois.
+  const dejaLa = new Set(tous.map((d: any) => d.mg).filter(Boolean));
 
   const lastLinked = depots.reduce((m: number, d: any) => (d.mg && d.t > m ? d.t : m), 0);
   const today0 = Date.parse(dayKey(Date.now()) + "T00:00:00+01:00");
@@ -114,9 +117,10 @@ export async function autoImport(dry: boolean) {
     if (k && a) hints[k] = [a, c];
   });
 
-  // Carte compte du site -> agent/caissier (lib/rapprochement.ts carte()).
+  // Carte compte du site -> agent/caissier (lib/rapprochement.ts carte()). Une fiche supprimée peut garder ses
+  // anciennes liaisons : elle ne doit pas prendre le compte du vrai agent.
   const map: Record<string, { a: string; c: string } | null> = {};
-  for (const a of agents) for (const k in (a.ep || {})) map[k] = { a: a.id, c: a.ep[k] || "" };
+  for (const a of agents) if (!a.del) for (const k in (a.ep || {})) map[k] = { a: a.id, c: a.ep[k] || "" };
   const ign = cfg.ign || {};
   for (const l of lignes) {
     if (l.key in map) continue;
@@ -130,6 +134,7 @@ export async function autoImport(dry: boolean) {
   const pris = new Set(r.match.map((x: any) => x.dep.id));
   const miss: any[] = [], douteux: any[] = [];
   for (const x of r.miss) {
+    if (dejaLa.has(x.row.mg)) continue;
     const proche = depots.find((d: any) => !d.x && !d.mg && !pris.has(d.id) && d.a === x.a && d.m === x.row.m && Math.abs(d.t - x.row.t) < H12);
     if (proche) { pris.add(proche.id); douteux.push(x); } else miss.push(x);
   }
@@ -296,7 +301,7 @@ export async function dailyProfit(dry: boolean, jour?: string) {
   const carte = (sm || []).map((m: any) => ({ cashier: m.cashier, id: Number(m.cashdesk_id) }));
   const hints: Record<string, [string, string]> = {};
   const map: Record<string, string> = {};
-  for (const a of agents) for (const k in (a.ep || {})) map[k] = a.id;
+  for (const a of agents) if (!a.del) for (const k in (a.ep || {})) map[k] = a.id;
   const taux = cfg.taux || {};
   const groupes = new Map<string, { nom: string; depIn: number; depOut: number; com: number; part: number; n: number }>();
   for (const x of par.values()) {
@@ -393,7 +398,7 @@ export async function commission(dry: boolean, mois?: string) {
   const { data: sm } = await sb.from("tg_site_map").select("cashier, cashdesk_id");
   const carte = (sm || []).map((x: any) => ({ cashier: x.cashier, id: Number(x.cashdesk_id) }));
   const map: Record<string, { a: string; c: string }> = {};
-  for (const a of agents) for (const k in (a.ep || {})) map[k] = { a: a.id, c: a.ep[k] || "" };
+  for (const a of agents) if (!a.del) for (const k in (a.ep || {})) map[k] = { a: a.id, c: a.ep[k] || "" };
   const taux = cfg.taux || {};
   type Ligne = { site: string; a: string; c: string; depIn: number; depOut: number; com: number; t: number; part: number };
   const lignes: Ligne[] = [];

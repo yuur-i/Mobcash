@@ -20,7 +20,7 @@ export function lignesAutoMob(): LigneSite[] {
 /** Compte du site → agent et caissier : liaisons enregistrées (agents.ep), sinon la correspondance des noms de Moby. */
 export function carte(lignes: LigneSite[]): Record<string, { a: string; c: string } | null> {
   const map: Record<string, { a: string; c: string } | null> = {};
-  for (const a of etat.agents as any[]) for (const k in (a.ep || {})) map[k] = { a: a.id, c: a.ep[k] || '' };
+  for (const a of etat.agents as any[]) if (!a.del) for (const k in (a.ep || {})) map[k] = { a: a.id, c: a.ep[k] || '' };
   const ign = (etat.reglages as any).ign || {};
   for (const l of lignes) {
     if (l.key in map) continue;
